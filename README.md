@@ -4,7 +4,9 @@ This repository contains code for predicting stock prices using various time ser
 
 ## Table of Contents
 
+- [Features](#features)
 - [Prerequisites](#prerequisites)
+- [Stock Selection](#stock-selection)
 - [Data Import and Preprocessing](#data-import-and-preprocessing)
 - [Stationarity Check](#stationarity-check)
 - [Model Fitting](#model-fitting)
@@ -13,6 +15,48 @@ This repository contains code for predicting stock prices using various time ser
   - [SARIMA](#sarima)
 - [Usage](#usage)
 - [License](#license)
+
+## Features
+
+✨ **NEW: Dynamic Stock Selection**
+- 📊 Select from multiple stocks via dropdown
+- 📤 Upload new stock data files (CSV format)
+- 🤖 AI-powered investment analysis with Ollama
+- 📈 Compare ARIMA, SARIMA, and Moving Average models
+- 📉 Technical analysis with ACF/PACF plots
+- 💡 30/60/90-day trend analysis and support/resistance levels
+
+## Stock Selection
+
+### Quick Start:
+1. Launch the app: `streamlit run app.py`
+2. Open sidebar → "📈 Stock Selector"
+3. Choose from available stocks, upload a CSV, **or fetch via API**
+4. App automatically analyzes selected stock across all pages
+
+### 🔄 Three Ways to Get Stock Data:
+
+#### **Option 1: Select Existing Stock**
+- Dropdown → Pick from available stocks
+- Fastest option
+
+#### **Option 2: Upload CSV File**
+- Sidebar → "📤 Upload New Stock Data"
+- File format: Date, Open, High, Low, Close, Volume
+- Max date: Today (historical data only)
+
+#### **Option 3: Fetch via API ⭐ NEW**
+- Sidebar → "🔍 Fetch Stock Data via API"
+- Enter stock ticker (e.g., `AAPL`, `TATASTEEL.NS`, `RELIANCE.NS`)
+- Set date range
+- Click "📥 Fetch Data from API"
+- Data auto-downloads and loads!
+
+**Popular Tickers:**
+- US: `AAPL` (Apple), `GOOGL` (Google), `MSFT` (Microsoft), `AMZN` (Amazon)
+- India: `TATASTEEL.NS`, `RELIANCE.NS`, `TCS.NS`, `INFY.NS`, `HDFCBANK.NS`
+
+📖 See [API_FETCHING_GUIDE.md](API_FETCHING_GUIDE.md) for 60+ ticker symbols and [TICKER_QUICK_REFERENCE.md](TICKER_QUICK_REFERENCE.md) for quick lookup.
 
 ## Prerequisites
 

@@ -14,6 +14,8 @@ from math import ceil
 import warnings
 import traceback
 from dotenv import load_dotenv
+import yfinance as yf
+from datetime import datetime, timedelta
 
 warnings.filterwarnings('ignore')
 
@@ -83,11 +85,48 @@ st.markdown("""
         font-weight: 600 !important;
     }
     
-    /* Input elements - clean styling */
+    /* Input elements - clean styling with visible text */
     .stSelectbox, .stMultiSelect, input, select {
         border-radius: 8px !important;
         border: 1.5px solid #d1d5db !important;
         background: #ffffff !important;
+    }
+    
+    /* Input text visibility */
+    input[type="text"],
+    input[type="date"],
+    input[type="number"],
+    textarea {
+        color: #1f2937 !important;
+        background-color: #ffffff !important;
+        font-size: 16px !important;
+        font-weight: 400 !important;
+    }
+    
+    /* Input placeholder styling */
+    input::placeholder {
+        color: #9ca3af !important;
+        opacity: 1 !important;
+    }
+    
+    /* Input focus state */
+    input:focus {
+        outline: none !important;
+        border: 1.5px solid #667eea !important;
+        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1) !important;
+    }
+    
+    /* Streamlit input wrapper */
+    .stTextInput > div > div > input {
+        color: #1f2937 !important;
+        background-color: #ffffff !important;
+        font-size: 16px !important;
+    }
+    
+    .stDateInput > div > div > input {
+        color: #1f2937 !important;
+        background-color: #ffffff !important;
+        font-size: 14px !important;
     }
     
     /* Button styling - vibrant but readable */
@@ -282,36 +321,386 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-# Sidebar for navigation
-st.sidebar.title("Navigation")
-page = st.sidebar.radio("Select Page:", ["📊 Dashboard", "🔍 Analysis", "🤖 AI Insights", "📈 Model Comparison"])
+# Initialize session state for stock selection
+if 'selected_stock' not in st.session_state:
+    st.session_state.selected_stock = None
+if 'current_data' not in st.session_state:
+    st.session_state.current_data = None
+if 'stock_name' not in st.session_state:
+    st.session_state.stock_name = None
+
+# Sidebar for navigation and stock selection
+st.sidebar.markdown("""
+<div style='background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; padding: 20px; border-radius: 12px; margin-bottom: 15px;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);'>
+    <h2 style='margin: 0; font-size: 1.5rem; font-weight: 700;'>📈 Stock Selector</h2>
+    <p style='margin: 8px 0 0 0; font-size: 0.85rem; opacity: 0.95;'>Fetch, select, or upload stock data</p>
+</div>
+""", unsafe_allow_html=True)
+
+# Get available stock files
+import os
+data_folder = "data"
+if not os.path.exists(data_folder):
+    os.makedirs(data_folder)
+
+# List available CSV files
+available_stocks = []
+if os.path.exists(data_folder):
+    available_stocks = [f[:-4] for f in os.listdir(data_folder) if f.endswith('.csv')]
+
+# Also check for stock in root directory (legacy)
+if os.path.exists("NSE-TATAGLOBAL.csv"):
+    if "NSE-TATAGLOBAL" not in available_stocks:
+        available_stocks.append("NSE-TATAGLOBAL")
+
+# Sort alphabetically
+available_stocks = sorted(available_stocks)
+
+# Categorize stocks
+us_stocks = [s for s in available_stocks if not any(suffix in s for suffix in ['.NS', '.BO', '.L', '.TO', '.T', '.HK'])]
+india_stocks = [s for s in available_stocks if any(suffix in s for suffix in ['.NS', '.BO'])]
+other_stocks = [s for s in available_stocks if s not in us_stocks and s not in india_stocks]
+
+# Create tabs for different selection methods
+tab1, tab2, tab3 = st.sidebar.tabs(["🎯 Select", "📤 Upload", "🔍 Fetch API"])
+
+# TAB 1: SELECT FROM EXISTING
+with tab1:
+    if available_stocks:
+        # Stock count card
+        st.markdown(f"""
+        <div style='background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); 
+                    padding: 12px; border-radius: 10px; margin-bottom: 15px;
+                    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.2);
+                    color: white; text-align: center;'>
+            <strong style='font-size: 0.95rem;'>📊 {len(available_stocks)} Stock{('s' if len(available_stocks) != 1 else '')} Available</strong>
+        </div>
+        """, unsafe_allow_html=True)
+        
+        # Create formatted stock list with exchanges
+        def get_stock_display(stock_name):
+            if any(suffix in stock_name for suffix in ['.NS']):
+                return f"🇮🇳 {stock_name} (NSE)"
+            elif any(suffix in stock_name for suffix in ['.BO']):
+                return f"🇮🇳 {stock_name} (BSE)"
+            elif any(suffix in stock_name for suffix in ['.L']):
+                return f"🇬🇧 {stock_name} (LSE)"
+            elif any(suffix in stock_name for suffix in ['.TO']):
+                return f"🇨🇦 {stock_name} (TSX)"
+            elif any(suffix in stock_name for suffix in ['.T']):
+                return f"🇯🇵 {stock_name} (JPX)"
+            elif any(suffix in stock_name for suffix in ['.HK']):
+                return f"🇭🇰 {stock_name} (HKEX)"
+            else:
+                return f"🇺🇸 {stock_name} (NASDAQ)"
+        
+        # Organize stocks by category for display
+        formatted_stocks = [get_stock_display(s) for s in available_stocks]
+        
+        # Unified dropdown with formatted display
+        st.markdown("<div style='font-weight: 600; color: #1f2937; margin-bottom: 8px;'>📌 Select Stock</div>", 
+                    unsafe_allow_html=True)
+        selected_formatted = st.selectbox(
+            "Choose from available stocks",
+            formatted_stocks,
+            label_visibility="collapsed",
+            key="unified_select"
+        )
+        
+        # Extract the actual stock name from formatted display
+        if selected_formatted:
+            # Get index from formatted list
+            selected_idx = formatted_stocks.index(selected_formatted)
+            selected_stock = available_stocks[selected_idx]
+            
+            # Display selected stock info card
+            st.markdown(f"""
+            <div style='background: linear-gradient(135deg, #10b981 0%, #059669 100%); 
+                        padding: 12px; border-radius: 10px; margin-top: 12px;
+                        box-shadow: 0 2px 8px rgba(16, 185, 129, 0.2);
+                        color: white; text-align: center;'>
+                <strong style='font-size: 0.9rem;'>✅ Selected: {selected_formatted}</strong>
+            </div>
+            """, unsafe_allow_html=True)
+        else:
+            selected_stock = None
+            
+    else:
+        st.markdown("""
+        <div style='background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%); 
+                    padding: 14px; border-radius: 10px; 
+                    box-shadow: 0 2px 8px rgba(245, 158, 11, 0.2);
+                    border-left: 5px solid #d97706;
+                    color: #92400e;'>
+            <strong style='font-size: 0.95rem;'>📌 No Stocks Yet</strong><br>
+            <span style='font-size: 0.85rem; opacity: 0.9;'>📤 Upload CSV or 🔍 Fetch API data to get started</span>
+        </div>
+        """, unsafe_allow_html=True)
+        selected_stock = None
+
+# TAB 2: UPLOAD CSV
+with tab2:
+    st.markdown("""
+    <div style='background: linear-gradient(135deg, #3b82f6 0%, #1e40af 100%); 
+                padding: 12px; border-radius: 10px; margin-bottom: 12px;
+                box-shadow: 0 2px 8px rgba(59, 130, 246, 0.2);
+                color: white;'>
+        <strong style='font-size: 0.95rem;'>📋 CSV Requirements:</strong><br>
+        <span style='font-size: 0.85rem; opacity: 0.9;'>
+        📅 Date • 💹 Open • 📈 High • 📉 Low • ✅ Close • 📊 Volume
+        </span>
+    </div>
+    """, unsafe_allow_html=True)
+    
+    uploaded_file = st.file_uploader(
+        "Choose CSV file",
+        type=["csv"],
+        help="Upload your stock data CSV with required columns"
+    )
+    
+    if uploaded_file is not None:
+        try:
+            # Extract filename without extension
+            stock_name = uploaded_file.name.split('.')[0]
+            file_path = os.path.join(data_folder, uploaded_file.name)
+            
+            # Save the file
+            with open(file_path, "wb") as f:
+                f.write(uploaded_file.getbuffer())
+            
+            st.markdown(f"""
+            <div style='background: linear-gradient(135deg, #10b981 0%, #059669 100%); 
+                        padding: 12px; border-radius: 10px;
+                        box-shadow: 0 2px 8px rgba(16, 185, 129, 0.2);
+                        color: white; text-align: center;'>
+                <strong style='font-size: 0.95rem;'>✅ '{stock_name}' uploaded successfully!</strong>
+            </div>
+            """, unsafe_allow_html=True)
+            st.balloons()
+            selected_stock = stock_name
+            st.rerun()
+        except Exception as e:
+            st.markdown(f"""
+            <div style='background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); 
+                        padding: 12px; border-radius: 10px;
+                        box-shadow: 0 2px 8px rgba(239, 68, 68, 0.2);
+                        color: white;'>
+                <strong>❌ Error:</strong> {str(e)}
+            </div>
+            """, unsafe_allow_html=True)
+
+# TAB 3: FETCH VIA API
+with tab3:
+    st.markdown("""
+    <div style='background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%); 
+                padding: 12px; border-radius: 10px; margin-bottom: 12px;
+                box-shadow: 0 2px 8px rgba(139, 92, 246, 0.2);
+                color: white;'>
+        <strong style='font-size: 0.95rem;'>💡 Example Tickers:</strong><br>
+        <span style='font-size: 0.85rem; opacity: 0.9;'>
+        🇺🇸 AAPL, GOOGL, MSFT • 🇮🇳 TATASTEEL.NS, RELIANCE.NS
+        </span>
+    </div>
+    """, unsafe_allow_html=True)
+    
+    st.markdown("<div style='font-weight: 600; color: #1f2937; margin-bottom: 8px;'>🔍 Ticker Symbol</div>", 
+                unsafe_allow_html=True)
+    ticker_input = st.text_input(
+        "Enter ticker symbol",
+        placeholder="e.g., AAPL or TATASTEEL.NS",
+        help="Stock ticker from any global exchange",
+        label_visibility="collapsed"
+    )
+    
+    st.markdown("<div style='font-weight: 600; color: #1f2937; margin-bottom: 8px; margin-top: 12px;'>📅 Date Range</div>", 
+                unsafe_allow_html=True)
+    col1, col2 = st.columns(2)
+    with col1:
+        end_date = st.date_input("End Date", datetime.now(), label_visibility="collapsed")
+    with col2:
+        start_date = st.date_input("Start Date", datetime.now() - timedelta(days=365), label_visibility="collapsed")
+    
+    if st.button("📥 Fetch Data", use_container_width=True, type="primary"):
+        if ticker_input.strip():
+            with st.spinner(f"✨ Fetching {ticker_input} data..."):
+                try:
+                    # Fetch data using yfinance
+                    data_fetched = yf.download(ticker_input, start=start_date, end=end_date, progress=False)
+                    
+                    if data_fetched.empty:
+                        st.markdown("""
+                        <div style='background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); 
+                                    padding: 12px; border-radius: 10px;
+                                    box-shadow: 0 2px 8px rgba(245, 158, 11, 0.2);
+                                    border-left: 5px solid #ea580c;
+                                    color: #92400e;'>
+                            <strong>⚠️ No data found</strong><br>
+                            <span style='font-size: 0.9rem;'>Check ticker is correct (e.g., AAPL, TATASTEEL.NS)</span>
+                        </div>
+                        """, unsafe_allow_html=True)
+                    else:
+                        # Prepare dataframe - extract required columns
+                        data_fetched = data_fetched[['Open', 'High', 'Low', 'Close', 'Volume']].copy()
+                        
+                        # Reset index to convert Date from index to column
+                        data_fetched = data_fetched.reset_index()
+                        
+                        # Ensure Date column is in YYYY-MM-DD format
+                        data_fetched['Date'] = data_fetched['Date'].dt.strftime('%Y-%m-%d')
+                        
+                        # Save to CSV with proper structure
+                        file_path = os.path.join(data_folder, f"{ticker_input}.csv")
+                        data_fetched.to_csv(file_path, index=False)
+                        
+                        st.markdown(f"""
+                        <div style='background: linear-gradient(135deg, #10b981 0%, #059669 100%); 
+                                    padding: 12px; border-radius: 10px;
+                                    box-shadow: 0 2px 8px rgba(16, 185, 129, 0.2);
+                                    color: white; text-align: center;'>
+                            <strong style='font-size: 0.95rem;'>✅ Success! Fetched {len(data_fetched)} days</strong><br>
+                            <span style='font-size: 0.85rem; opacity: 0.9;'>📁 Saved as: <strong>{ticker_input}.csv</strong></span>
+                        </div>
+                        """, unsafe_allow_html=True)
+                        
+                        selected_stock = ticker_input
+                        st.rerun()
+                except Exception as e:
+                    st.markdown(f"""
+                    <div style='background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); 
+                                padding: 12px; border-radius: 10px;
+                                box-shadow: 0 2px 8px rgba(239, 68, 68, 0.2);
+                                border-left: 5px solid #b91c1c;
+                                color: white;'>
+                        <strong>❌ Connection Error</strong><br>
+                        <span style='font-size: 0.9rem;'>✓ Check internet connection<br>✓ Verify ticker symbol</span>
+                    </div>
+                    """, unsafe_allow_html=True)
+        else:
+            st.markdown("""
+            <div style='background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); 
+                        padding: 12px; border-radius: 10px;
+                        box-shadow: 0 2px 8px rgba(245, 158, 11, 0.2);
+                        border-left: 5px solid #ea580c;
+                        color: #92400e; text-align: center;'>
+                <strong>⚠️ Enter a ticker symbol</strong>
+            </div>
+            """, unsafe_allow_html=True)
+
+# Navigation section with improved styling
+st.sidebar.markdown("""
+<hr style='margin: 20px 0; border: none; height: 2px; background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);'>
+""", unsafe_allow_html=True)
+
+st.sidebar.markdown("""
+<div style='background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white; padding: 15px; border-radius: 12px; margin-bottom: 15px;
+            box-shadow: 0 4px 15px rgba(245, 87, 108, 0.3);'>
+    <h3 style='margin: 0; font-size: 1.2rem; font-weight: 700;'>📊 Pages</h3>
+</div>
+""", unsafe_allow_html=True)
+
+page = st.sidebar.radio(
+    "Select Page",
+    ["📊 Dashboard", "🔍 Analysis", "🤖 AI Insights", "📈 Model Comparison"]
+)
 
 # Load data with better error handling
 @st.cache_data
 def load_data(file_path):
     try:
         data = pd.read_csv(file_path)
+        
+        # Ensure Date column exists and is properly formatted
+        if 'Date' not in data.columns:
+            raise ValueError("CSV file must contain a 'Date' column")
+        
+        # Convert Date to datetime
         data['Date'] = pd.to_datetime(data['Date'], format='%Y-%m-%d')
+        
+        # Convert price and volume columns to numeric
+        numeric_cols = ['Open', 'High', 'Low', 'Close', 'Volume']
+        for col in numeric_cols:
+            if col in data.columns:
+                data[col] = pd.to_numeric(data[col], errors='coerce')
+        
+        # Sort by date in ascending order (oldest first) then reverse for proper indexing
+        data = data.sort_values('Date', ascending=True).reset_index(drop=True)
         data = data.iloc[::-1].reset_index(drop=True)
+        
+        # Set Date as index
         data.set_index('Date', inplace=True)
+        
         return data
     except Exception as e:
         st.error(f"Error loading data: {e}")
         return None
 
-# Load data
-try:
-    data = load_data("NSE-TATAGLOBAL.csv")
-    if data is None or data.empty:
-        st.error("❌ Could not load stock data. Please check NSE-TATAGLOBAL.csv exists and is valid.")
+# Load selected stock data
+if selected_stock:
+    # Try data folder first
+    file_path = os.path.join(data_folder, f"{selected_stock}.csv")
+    if not os.path.exists(file_path):
+        # Check root directory (legacy)
+        file_path = f"{selected_stock}.csv"
+    
+    if os.path.exists(file_path):
+        data = load_data(file_path)
+        if data is None or data.empty:
+            st.error(f"❌ Could not load data for '{selected_stock}'. File may be corrupted.")
+            st.stop()
+        st.session_state.current_data = data
+        st.session_state.stock_name = selected_stock
+    else:
+        st.error(f"❌ Stock file not found: {selected_stock}")
         st.stop()
-except FileNotFoundError:
-    st.error("❌ NSE-TATAGLOBAL.csv not found. Please ensure the file is in the project directory.")
+else:
+    st.error("❌ Please select a stock or upload a CSV file to proceed.")
     st.stop()
+
+# Display selected stock information with enhanced styling
+current_price = float(data['Close'].iloc[-1])
+prev_price = float(data['Close'].iloc[-5]) if len(data) > 5 else float(data['Close'].iloc[0])
+price_change = ((current_price - prev_price) / prev_price * 100) if prev_price != 0 else 0
+price_change_color = "#10b981" if price_change >= 0 else "#ef4444"
+price_change_arrow = "↑" if price_change >= 0 else "↓"
+
+# Handle date index safely
+try:
+    first_date = data.index[0]
+    last_date = data.index[-1]
+    if pd.isna(first_date) or pd.isna(last_date):
+        date_str = "Date range unknown"
+    else:
+        date_str = f"{first_date.strftime('%b %Y')} → {last_date.strftime('%b %Y')}"
+except:
+    date_str = "Date range unknown"
+
+st.markdown(f"""
+<div style='background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; padding: 20px; border-radius: 12px; margin-bottom: 2rem;
+            box-shadow: 0 4px 20px rgba(102, 126, 234, 0.3);'>
+    <div style='display: flex; justify-content: space-between; align-items: baseline;'>
+        <div>
+            <h1 style='margin: 0 0 8px 0; font-size: 2rem; font-weight: 800;'>{selected_stock}</h1>
+            <span style='font-size: 0.9rem; opacity: 0.95;'>
+                📅 {date_str} ({len(data)} days)
+            </span>
+        </div>
+        <div style='text-align: right;'>
+            <div style='font-size: 1.8rem; font-weight: 700;'>${current_price:.2f}</div>
+            <div style='font-size: 1.1rem; color: {price_change_color};'>
+                {price_change_arrow} {abs(price_change):.2f}%
+            </div>
+        </div>
+    </div>
+</div>
+""", unsafe_allow_html=True)
 
 # PAGE 1: DASHBOARD
 if page == "📊 Dashboard":
-    st.header("Dashboard Overview")
+    st.header("📊 Dashboard Overview")
     
     # Key metrics
     current_price = data['Open'].iloc[-1]
@@ -479,7 +868,7 @@ elif page == "🤖 AI Insights":
                         st.write(f"- 60-Day Volatility: ₹{volatility_60:.2f}")
                         st.write(f"- Avg Daily Volume (30d): {avg_volume/1e6:.2f}M shares")
                     
-                    prompt = f"""Provide a DETAILED investment analysis for TATA Global stock with the following structure:
+                    prompt = f"""Provide a DETAILED investment analysis for {selected_stock} stock with the following structure:
 
 **STOCK DATA:**
 Current Price: ₹{current_price:.2f}
@@ -588,7 +977,7 @@ Historical Data Points: {len(data)} days
             line-height: 1.9; 
             font-size: 1.05rem; 
             font-weight: 500;'>
-<h2 style='color: #1e40af; margin-top: 0; padding-bottom: 15px; border-bottom: 3px solid #3b82f6;'>TATA Global - Stock Analysis</h2>
+<h2 style='color: #1e40af; margin-top: 0; padding-bottom: 15px; border-bottom: 3px solid #3b82f6;'>{selected_stock} - Stock Analysis</h2>
 <div style='color: #1f2937; line-height: 2;'>{report.replace(chr(10), '<br>')}</div>
 </div>
 """, unsafe_allow_html=True)
