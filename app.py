@@ -16,6 +16,8 @@ import traceback
 from dotenv import load_dotenv
 import yfinance as yf
 from datetime import datetime, timedelta
+from src.ui import apply_custom_styling, render_main_header, render_sidebar_header, render_footer, render_stock_info_card
+from src.models import train_moving_average, train_auto_arima, train_sarima
 
 warnings.filterwarnings('ignore')
 
@@ -43,283 +45,10 @@ def check_ollama_running():
         return False
 
 # Custom styling with better readability
-st.markdown("""
-<style>
-    * {
-        margin: 0;
-        padding: 0;
-    }
-    
-    /* Main background - clean white */
-    .main {
-        background: #ffffff !important;
-        padding: 2rem;
-    }
-    
-    /* Metrics styling - better contrast */
-    [data-testid="stMetric"] {
-        background: #f8f9fb !important;
-        padding: 25px !important;
-        border-radius: 12px !important;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important;
-        border: 1px solid #e5e7eb !important;
-    }
-    
-    [data-testid="stMetricValue"] {
-        font-size: 36px !important;
-        font-weight: 700 !important;
-        color: #1f2937 !important;
-        letter-spacing: -0.5px !important;
-    }
-    
-    [data-testid="stMetricLabel"] {
-        color: #6b7280 !important;
-        font-size: 13px !important;
-        font-weight: 600 !important;
-        text-transform: uppercase !important;
-        letter-spacing: 0.5px !important;
-    }
-    
-    [data-testid="stMetricDelta"] {
-        color: #059669 !important;
-        font-weight: 600 !important;
-    }
-    
-    /* Input elements - clean styling with visible text */
-    .stSelectbox, .stMultiSelect, input, select {
-        border-radius: 8px !important;
-        border: 1.5px solid #d1d5db !important;
-        background: #ffffff !important;
-    }
-    
-    /* Input text visibility */
-    input[type="text"],
-    input[type="date"],
-    input[type="number"],
-    textarea {
-        color: #1f2937 !important;
-        background-color: #ffffff !important;
-        font-size: 16px !important;
-        font-weight: 400 !important;
-    }
-    
-    /* Input placeholder styling */
-    input::placeholder {
-        color: #9ca3af !important;
-        opacity: 1 !important;
-    }
-    
-    /* Input focus state */
-    input:focus {
-        outline: none !important;
-        border: 1.5px solid #667eea !important;
-        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1) !important;
-    }
-    
-    /* Streamlit input wrapper */
-    .stTextInput > div > div > input {
-        color: #1f2937 !important;
-        background-color: #ffffff !important;
-        font-size: 16px !important;
-    }
-    
-    .stDateInput > div > div > input {
-        color: #1f2937 !important;
-        background-color: #ffffff !important;
-        font-size: 14px !important;
-    }
-    
-    /* Button styling - vibrant but readable */
-    .stButton > button {
-        background: linear-gradient(135deg, #3b82f6 0%, #1e40af 100%) !important;
-        color: white !important;
-        border: none !important;
-        border-radius: 10px !important;
-        padding: 12px 30px !important;
-        font-weight: 600 !important;
-        font-size: 16px !important;
-        transition: all 0.3s ease !important;
-        box-shadow: 0 4px 12px rgba(59, 130, 246, 0.25) !important;
-        width: 100%;
-    }
-    
-    .stButton > button:hover {
-        transform: translateY(-2px) !important;
-        box-shadow: 0 8px 20px rgba(59, 130, 246, 0.35) !important;
-        background: linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%) !important;
-    }
-    
-    .stButton > button:active {
-        transform: translateY(0) !important;
-    }
-    
-    /* Alert messages - better contrast */
-    .stAlert {
-        padding: 0 !important;
-        margin: 15px 0 !important;
-    }
-    
-    [data-testid="stAlertContainer"] {
-        padding: 16px 20px !important;
-        border-radius: 10px !important;
-        border-left: 4px solid #3b82f6 !important;
-        background: #eff6ff !important;
-        margin: 15px 0 !important;
-    }
-    
-    /* Success alert - clear green */
-    [data-testid="stAlert"]:has-text("✅") {
-        background: #ecfdf5 !important;
-        border-left: 4px solid #10b981 !important;
-    }
-    
-    div[data-testid="stAlert"]:has-text("✅") p {
-        color: #047857 !important;
-        font-weight: 500 !important;
-        font-size: 15px !important;
-    }
-    
-    /* Info alert - clear blue */
-    [data-testid="stAlert"]:has-text("ℹ"), [data-testid="stAlert"]:has-text("Step") {
-        background: #eff6ff !important;
-        border-left: 4px solid #3b82f6 !important;
-    }
-    
-    div[data-testid="stAlert"]:has-text("ℹ") p,
-    div[data-testid="stAlert"]:has-text("Step") p {
-        color: #1e40af !important;
-        font-weight: 500 !important;
-        font-size: 15px !important;
-    }
-    
-    /* Warning alert - clear orange */
-    [data-testid="stAlert"]:has-text("⚠"), [data-testid="stAlert"]:has-text("Error") {
-        background: #fef3c7 !important;
-        border-left: 4px solid #f59e0b !important;
-    }
-    
-    div[data-testid="stAlert"]:has-text("⚠") p,
-    div[data-testid="stAlert"]:has-text("Error") p {
-        color: #92400e !important;
-        font-weight: 500 !important;
-        font-size: 15px !important;
-    }
-    
-    /* Error alert - clear red */
-    [data-testid="stAlert"]:has-text("❌") {
-        background: #fee2e2 !important;
-        border-left: 4px solid #ef4444 !important;
-    }
-    
-    div[data-testid="stAlert"]:has-text("❌") p {
-        color: #991b1b !important;
-        font-weight: 500 !important;
-        font-size: 15px !important;
-    }
-    
-    /* Heading styling - dark and readable */
-    h1 {
-        color: #1f2937 !important;
-        font-weight: 800 !important;
-        font-size: 2.5rem !important;
-        margin-bottom: 0.5rem !important;
-        letter-spacing: -1px !important;
-    }
-    
-    h2 {
-        color: #374151 !important;
-        font-weight: 700 !important;
-        font-size: 1.8rem !important;
-        margin-top: 1.5rem !important;
-        margin-bottom: 1rem !important;
-    }
-    
-    h3 {
-        color: #4b5563 !important;
-        font-weight: 600 !important;
-        font-size: 1.3rem !important;
-        margin-top: 1rem !important;
-        margin-bottom: 0.75rem !important;
-    }
-    
-    /* Body text - readable */
-    p, span, div {
-        color: #374151 !important;
-    }
-    
-    /* Dataframe styling */
-    .dataframe {
-        border-radius: 8px !important;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08) !important;
-        border: 1px solid #e5e7eb !important;
-    }
-    
-    /* Spinner styling */
-    .stSpinner {
-        color: #3b82f6 !important;
-    }
-    
-    /* Expander styling - clean */
-    .streamlit-expanderHeader {
-        background: #f9fafb !important;
-        border-radius: 8px !important;
-        border: 1px solid #e5e7eb !important;
-        color: #1f2937 !important;
-    }
-    
-    .streamlit-expanderHeader:hover {
-        background: #f3f4f6 !important;
-        border-color: #d1d5db !important;
-    }
-    
-    /* Sidebar styling */
-    [data-testid="stSidebar"] {
-        background: #f8fafc !important;
-    }
-    
-    [data-testid="stSidebar"] h1 {
-        color: #1f2937 !important;
-    }
-    
-    [data-testid="stSidebar"] label {
-        color: #4b5563 !important;
-        font-weight: 600 !important;
-    }
-    
-    [data-testid="stSidebar"] [role="radio"] {
-        margin: 8px 0 !important;
-    }
-    
-    /* Code block styling */
-    code {
-        background: #f3f4f6 !important;
-        padding: 2px 6px !important;
-        border-radius: 4px !important;
-        color: #d97706 !important;
-        font-size: 0.85rem !important;
-    }
-    
-    /* Divider styling */
-    hr {
-        border-color: #e5e7eb !important;
-    }
-</style>
-""", unsafe_allow_html=True)
+apply_custom_styling()
 
-# Title with emoji
-col1, col2 = st.columns([0.08, 0.92])
-with col1:
-    st.markdown("<h1 style='font-size: 3rem; margin: 0;'>📈</h1>", unsafe_allow_html=True)
-with col2:
-    st.markdown("<h1 style='margin-top: 0.2rem; color: #1f2937;'>Stock Price Prediction AI</h1>", unsafe_allow_html=True)
-
-st.markdown("""
-<div style='background: linear-gradient(90deg, #3b82f6 0%, #1e40af 100%); 
-            color: white; padding: 20px; border-radius: 12px; 
-            margin-bottom: 1.5rem; font-size: 1.1rem; font-weight: 500; text-align: center;'>
-    📊 ARIMA, SARIMA & Moving Average Models with AI-Powered Insights
-</div>
-""", unsafe_allow_html=True)
+# Main Title Header
+render_main_header()
 
 # Initialize session state for stock selection
 if 'selected_stock' not in st.session_state:
@@ -330,14 +59,7 @@ if 'stock_name' not in st.session_state:
     st.session_state.stock_name = None
 
 # Sidebar for navigation and stock selection
-st.sidebar.markdown("""
-<div style='background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white; padding: 20px; border-radius: 12px; margin-bottom: 15px;
-            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);'>
-    <h2 style='margin: 0; font-size: 1.5rem; font-weight: 700;'>📈 Stock Selector</h2>
-    <p style='margin: 8px 0 0 0; font-size: 0.85rem; opacity: 0.95;'>Fetch, select, or upload stock data</p>
-</div>
-""", unsafe_allow_html=True)
+render_sidebar_header()
 
 # Get available stock files
 import os
@@ -616,9 +338,9 @@ def load_data(file_path):
         if 'Date' not in data.columns:
             raise ValueError("CSV file must contain a 'Date' column")
         
-        # Convert Date to datetime
-        data['Date'] = pd.to_datetime(data['Date'], format='%Y-%m-%d')
-        
+        # Convert Date to datetime and forcefully drop any unparseable rows (like yfinance ticker tags)
+        data['Date'] = pd.to_datetime(data['Date'], format='%Y-%m-%d', errors='coerce')
+        data = data.dropna(subset=['Date'])
         # Convert price and volume columns to numeric
         numeric_cols = ['Open', 'High', 'Low', 'Close', 'Volume']
         for col in numeric_cols:
@@ -677,26 +399,7 @@ try:
 except:
     date_str = "Date range unknown"
 
-st.markdown(f"""
-<div style='background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white; padding: 20px; border-radius: 12px; margin-bottom: 2rem;
-            box-shadow: 0 4px 20px rgba(102, 126, 234, 0.3);'>
-    <div style='display: flex; justify-content: space-between; align-items: baseline;'>
-        <div>
-            <h1 style='margin: 0 0 8px 0; font-size: 2rem; font-weight: 800;'>{selected_stock}</h1>
-            <span style='font-size: 0.9rem; opacity: 0.95;'>
-                📅 {date_str} ({len(data)} days)
-            </span>
-        </div>
-        <div style='text-align: right;'>
-            <div style='font-size: 1.8rem; font-weight: 700;'>${current_price:.2f}</div>
-            <div style='font-size: 1.1rem; color: {price_change_color};'>
-                {price_change_arrow} {abs(price_change):.2f}%
-            </div>
-        </div>
-    </div>
-</div>
-""", unsafe_allow_html=True)
+render_stock_info_card(selected_stock, current_price, price_change, price_change_color, price_change_arrow, date_str, len(data))
 
 # PAGE 1: DASHBOARD
 if page == "📊 Dashboard":
@@ -749,10 +452,20 @@ elif page == "🔍 Analysis":
     with col1:
         st.subheader("📊 Seasonal Decomposition")
         try:
-            result = seasonal_decompose(data['Open'], model='multiplicative', period=30)
-            fig = plt.figure(figsize=(10, 8))
-            result.plot()
-            fig.suptitle('Seasonal Decomposition of Stock Price', fontsize=14, fontweight='bold')
+            clean_data = data['Open'].ffill().bfill()
+            
+            # Dynamically set period to prevent NaN trend on small datasets
+            decomp_period = min(30, max(2, len(clean_data) // 2))
+            
+            # Use additive model to prevent division-by-zero / infinity errors
+            result = seasonal_decompose(clean_data, model='additive', period=decomp_period)
+            
+            # result.plot() returns the figure. Do not create an empty one first!
+            fig = result.plot()
+            fig.set_size_inches(10, 8)
+            # Adjust title to avoid overlapping with subplot titles
+            fig.suptitle('Seasonal Decomposition of Stock Price', fontsize=14, fontweight='bold', y=1.02)
+            plt.tight_layout()
             st.pyplot(fig)
         except Exception as e:
             st.warning(f"Could not perform decomposition: {e}")
@@ -928,7 +641,7 @@ Historical Data Points: {len(data)} days
                     print(f"[DEBUG] Sending request to {api_url}")
                     print(f"[DEBUG] Payload: {payload}")
                     
-                    response = requests.post(api_url, json=payload, timeout=120)
+                    response = requests.post(api_url, json=payload, timeout=300)
                     
                     print(f"[DEBUG] Response status code: {response.status_code}")
                     print(f"[DEBUG] Response headers: {response.headers}")
@@ -1007,7 +720,7 @@ Historical Data Points: {len(data)} days
                     
                 except requests.exceptions.Timeout as e:
                     print(f"[ERROR] Timeout error: {e}")
-                    st.error("❌ Request timed out (timeout: 120s)")
+                    st.error("❌ Request timed out (timeout: 300s)")
                     st.info("The Ollama model is taking too long to respond. This usually means:")
                     st.markdown("""
 - Model is still loading (first time takes longer)
@@ -1154,14 +867,7 @@ elif page == "📈 Model Comparison":
             st.subheader("1️⃣ Moving Average Model")
             try:
                 with st.spinner("Training Moving Average..."):
-                    preds_ma = []
-                    for i in range(len(valid_set)):
-                        a = train_set['Open'][len(train_set) - len(valid_set) + i:].sum() + sum(preds_ma)
-                        b = a / len(valid_set)
-                        preds_ma.append(b)
-                    
-                    rms_ma = np.sqrt(np.mean(np.power((np.array(valid_set['Open']) - preds_ma), 2)))
-                    mae_ma = np.mean(np.abs(np.array(valid_set['Open']) - preds_ma))
+                    preds_ma, rms_ma, mae_ma = train_moving_average(train_set, valid_set)
                     
                     col1, col2 = st.columns(2)
                     with col1:
@@ -1178,12 +884,7 @@ elif page == "📈 Model Comparison":
             st.subheader("2️⃣ Auto ARIMA Model")
             try:
                 with st.spinner("Training Auto ARIMA (this may take a moment)..."):
-                    model_arima = auto_arima(train_set['Open'], start_p=0, start_q=0, 
-                                            max_p=3, max_q=3, seasonal=False, d=1, 
-                                            trace=False, error_action='ignore', suppress_warnings=True)
-                    forecast_arima = model_arima.predict(n_periods=len(valid_set))
-                    rms_arima = np.sqrt(np.mean(np.power((np.array(valid_set['Open']) - forecast_arima), 2)))
-                    mae_arima = np.mean(np.abs(np.array(valid_set['Open']) - forecast_arima))
+                    forecast_arima, rms_arima, mae_arima = train_auto_arima(train_set, valid_set)
                     
                     col1, col2 = st.columns(2)
                     with col1:
@@ -1200,13 +901,7 @@ elif page == "📈 Model Comparison":
             st.subheader("3️⃣ SARIMA Model")
             try:
                 with st.spinner("Training SARIMA (this may take a moment)..."):
-                    model_sarima = SARIMAX(train_set['Open'], order=(1, 1, 1), 
-                                          seasonal_order=(1, 1, 1, 12),
-                                          enforce_stationarity=False, enforce_invertibility=False)
-                    results_sarima = model_sarima.fit(disp=False)
-                    forecast_sarima = results_sarima.get_forecast(steps=len(valid_set)).predicted_mean.values
-                    rms_sarima = np.sqrt(np.mean(np.power((np.array(valid_set['Open']) - forecast_sarima), 2)))
-                    mae_sarima = np.mean(np.abs(np.array(valid_set['Open']) - forecast_sarima))
+                    forecast_sarima, rms_sarima, mae_sarima = train_sarima(train_set, valid_set)
                     
                     col1, col2 = st.columns(2)
                     with col1:
@@ -1250,15 +945,4 @@ elif page == "📈 Model Comparison":
                 st.success(f"✅ Best Model: **{best_model}** (RMSE: {rmse_scores[best_model]:.6f})")
 
 # Footer
-st.markdown("---")
-st.markdown(
-    '<div style="text-align: center; padding: 30px 20px; background: linear-gradient(90deg, #f0f4ff 0%, #f9fafb 100%); border-radius: 10px; margin-top: 2rem; border-top: 3px solid #667eea;">'
-    '<h3 style="color: #1a1a2e; margin: 0 0 10px 0;">Stock Price Prediction with AI</h3>'
-    '<p style="color: #666; margin: 0; font-size: 13px; line-height: 1.6;">'
-    '<strong>Data Source:</strong> NSE-TATAGLOBAL | '
-    '<strong>Models:</strong> ARIMA, SARIMA, Moving Average<br/>'
-    '<strong>Powered by:</strong> Streamlit, ARIMA/SARIMA, Groq AI, Python<br/>'
-    '<strong>© 2026</strong> - Built with care for stock price forecasting'
-    '</p></div>',
-    unsafe_allow_html=True
-)
+render_footer()

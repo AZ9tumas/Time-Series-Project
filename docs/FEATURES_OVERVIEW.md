@@ -249,12 +249,16 @@ project/
 │   └── SAMPLE_STOCK.csv
 ├── requirements.txt                 # Python packages
 ├── README.md                        # Main documentation
-├── API_FETCHING_GUIDE.md           # 60+ ticker symbols
-├── TICKER_QUICK_REFERENCE.md       # Quick lookup
-├── STOCK_SELECTION_GUIDE.md        # CSV upload guide
-└── TEST_API_FEATURE.md             # Testing guide
-```
-
+├── docs/                            # Documentation files
+│   ├── API_FETCHING_GUIDE.md        # 60+ ticker symbols
+│   ├── TICKER_QUICK_REFERENCE.md    # Quick lookup
+│   ├── STOCK_SELECTION_GUIDE.md     # CSV upload guide
+│   ├── STREAMLIT_GUIDE.md           # Streamlit app details
+│   ├── FEATURES_OVERVIEW.md         # Feature Overview
+│   └── TEST_API_FEATURE.md          # Testing guide
+├── src/                             # Source code
+│   ├── models.py                    # Model training functions
+│   └── ui.py                        # UI rendering elements
 ---
 
 ## ⚙️ Setup Requirements
@@ -320,7 +324,7 @@ Practice with real market data
 
 | File | Purpose |
 |------|---------|
-| [README.md](README.md) | Overview & installation |
+| [README.md](../README.md) | Overview & installation |
 | [API_FETCHING_GUIDE.md](API_FETCHING_GUIDE.md) | 60+ ticker symbols, exchanges |
 | [TICKER_QUICK_REFERENCE.md](TICKER_QUICK_REFERENCE.md) | Quick ticker lookup |
 | [STOCK_SELECTION_GUIDE.md](STOCK_SELECTION_GUIDE.md) | CSV upload instructions |

@@ -56,7 +56,7 @@ This repository contains code for predicting stock prices using various time ser
 - US: `AAPL` (Apple), `GOOGL` (Google), `MSFT` (Microsoft), `AMZN` (Amazon)
 - India: `TATASTEEL.NS`, `RELIANCE.NS`, `TCS.NS`, `INFY.NS`, `HDFCBANK.NS`
 
-📖 See [API_FETCHING_GUIDE.md](API_FETCHING_GUIDE.md) for 60+ ticker symbols and [TICKER_QUICK_REFERENCE.md](TICKER_QUICK_REFERENCE.md) for quick lookup.
+📖 See [API_FETCHING_GUIDE.md](docs/API_FETCHING_GUIDE.md) for 60+ ticker symbols and [TICKER_QUICK_REFERENCE.md](docs/TICKER_QUICK_REFERENCE.md) for quick lookup.
 
 ## Prerequisites
 
