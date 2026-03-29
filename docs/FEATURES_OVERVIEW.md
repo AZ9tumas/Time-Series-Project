@@ -242,19 +242,12 @@ streamlit run app.py
 project/
 ├── app.py                           # Main Streamlit app
 ├── data/                            # Stock CSV files
-│   ├── NSE-TATAGLOBAL.csv
-│   ├── AAPL.csv
-│   ├── TATASTEEL.NS.csv
-│   ├── GOOGL.csv
-│   └── SAMPLE_STOCK.csv
 ├── requirements.txt                 # Python packages
 ├── README.md                        # Main documentation
+├── run_app.bat                      # Windows startup script
 ├── docs/                            # Documentation files
 │   ├── API_FETCHING_GUIDE.md        # 60+ ticker symbols
-│   ├── TICKER_QUICK_REFERENCE.md    # Quick lookup
-│   ├── STOCK_SELECTION_GUIDE.md     # CSV upload guide
-│   ├── STREAMLIT_GUIDE.md           # Streamlit app details
-│   ├── FEATURES_OVERVIEW.md         # Feature Overview
+│   ├── FEATURES_OVERVIEW.md         # Feature overview
 │   └── TEST_API_FEATURE.md          # Testing guide
 ├── src/                             # Source code
 │   ├── models.py                    # Model training functions
@@ -326,10 +319,7 @@ Practice with real market data
 |------|---------|
 | [README.md](../README.md) | Overview & installation |
 | [API_FETCHING_GUIDE.md](API_FETCHING_GUIDE.md) | 60+ ticker symbols, exchanges |
-| [TICKER_QUICK_REFERENCE.md](TICKER_QUICK_REFERENCE.md) | Quick ticker lookup |
-| [STOCK_SELECTION_GUIDE.md](STOCK_SELECTION_GUIDE.md) | CSV upload instructions |
 | [TEST_API_FEATURE.md](TEST_API_FEATURE.md) | Step-by-step testing guide |
-| [STREAMLIT_GUIDE.md](STREAMLIT_GUIDE.md) | Streamlit app details |
 
 ---
 
