@@ -6,6 +6,8 @@ from statsmodels.tsa.statespace.sarimax import SARIMAX
 def train_historic_mean(train_set, valid_set):
     """
     Predicts the historical mean of the training set for every validation step.
+    Expects log-transformed prices in the 'Open' column (consistent with the
+    main workflow that applies np.log() before calling this function).
     """
     mean_price = train_set['Open'].mean()
     preds_hm = [mean_price] * len(valid_set)
@@ -20,18 +22,20 @@ def train_seasonal_naive(train_set, valid_set, season_length=5):
     """
     Seasonal Naive model: each forecast equals the observation from one season ago.
     Default season_length=5 represents one trading week.
+    Operates on log-transformed prices (consistent with the main workflow).
     """
-    all_values = np.concatenate([train_set['Open'].values, np.zeros(len(valid_set))])
+    # Build a rolling buffer: start with training values, fill validation slots as we predict
+    history = list(train_set['Open'].values)
     preds_sn = []
 
     for i in range(len(valid_set)):
-        idx = len(train_set) + i
-        lag_idx = idx - season_length
+        lag_idx = len(history) - season_length
         if lag_idx >= 0:
-            preds_sn.append(all_values[lag_idx])
+            preds_sn.append(history[lag_idx])
         else:
             preds_sn.append(train_set['Open'].mean())
-        all_values[idx] = preds_sn[-1]
+        # Append the prediction so subsequent steps can reference it as a lag
+        history.append(preds_sn[-1])
 
     rms_sn = np.sqrt(np.mean(np.power((np.array(valid_set['Open']) - preds_sn), 2)))
     mae_sn = np.mean(np.abs(np.array(valid_set['Open']) - preds_sn))

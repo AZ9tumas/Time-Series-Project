@@ -843,7 +843,8 @@ elif page == "📈 Model Comparison":
             spinner_msg = f"Training {model_name}..." + (" (this may take a moment)" if model_name in ("Auto ARIMA", "SARIMA") else "")
             with st.spinner(spinner_msg):
                 preds_log, rms, mae = train_fn(train_set, valid_set)
-                # Back-transform log predictions to actual prices
+                # All models operate in log-space (df_new has np.log applied to Open prices).
+                # Back-transform with np.exp() so the comparison chart displays actual dollar prices.
                 preds_actual = np.exp(np.array(preds_log))
 
             c1, c2 = st.columns(2)
@@ -935,7 +936,10 @@ elif page == "📈 Model Comparison":
         st.subheader("🔮 StockCast — Future Price Projection")
         st.markdown("Uses the best-performing model trained on 100% of available data to generate out-of-sample forecasts.")
 
-        future_days = st.slider("Forecast Horizon (Business Days):", min_value=1, max_value=30, value=5, step=1)
+        future_days = st.slider(
+            "Forecast Horizon (Business Days):", min_value=1, max_value=30, value=5, step=1,
+            help="Number of future business days to forecast. Weekends and holidays are skipped automatically using pandas business-day frequency."
+        )
 
         button_col1, button_col2 = st.columns([1, 2])
         with button_col1:
