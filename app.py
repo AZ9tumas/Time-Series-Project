@@ -15,6 +15,8 @@ import warnings
 import traceback
 from dotenv import load_dotenv
 import yfinance as yf
+import google.generativeai as genai
+import plotly.graph_objects as go
 from datetime import datetime, timedelta
 from src.ui import apply_custom_styling, render_main_header, render_sidebar_header, render_footer, render_stock_info_card
 from src.models import train_moving_average, train_auto_arima, train_sarima, generate_future_forecast
@@ -32,15 +34,17 @@ st.set_page_config(
     menu_items={"About": "Stock Price Prediction using ARIMA, SARIMA & AI"}
 )
 
-# Initialize Ollama API Check
+# Initialize Gemini API Check
 @st.cache_resource
-def check_ollama_running():
+def check_gemini_api():
     try:
-        response = requests.get("http://localhost:11434/api/tags", timeout=5)
-        if response.status_code == 200:
-            models = response.json().get("models", [])
-            return len(models) > 0
-        return False
+        api_key = os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            return False
+        genai.configure(api_key=api_key)
+        # Try to list available models to verify the API key works
+        models = genai.list_models()
+        return len(list(models)) > 0
     except Exception:
         return False
 
@@ -497,14 +501,14 @@ elif page == "🤖 AI Insights":
     st.header("AI-Generated Analysis Report")
     st.markdown("---")
     
-    ollama_running = check_ollama_running()
+    gemini_connected = check_gemini_api()
     
-    if ollama_running:
+    if gemini_connected:
         st.markdown("""
 <div style='background: linear-gradient(90deg, #10b981 10%, rgba(16, 185, 129, 0.1) 100%); 
             border-left: 5px solid #10b981; padding: 16px 20px; border-radius: 8px; margin-bottom: 20px;'>
     <h3 style='color: #047857; margin: 0; display: flex; align-items: center;'>
-        ✅ Ollama AI is Connected and Ready
+        ✅ Gemini AI is Connected and Ready
     </h3>
 </div>
 """, unsafe_allow_html=True)
@@ -513,7 +517,7 @@ elif page == "🤖 AI Insights":
 <div style='background: linear-gradient(90deg, #3b82f6 10%, rgba(59, 130, 246, 0.1) 100%); 
             border-left: 5px solid #3b82f6; padding: 16px 20px; border-radius: 8px; margin-bottom: 20px;'>
     <p style='color: #1e40af; margin: 0; font-size: 1.05rem;'>
-        🚀 Click the button below to generate AI-powered stock analysis using local AI
+        🚀 Click the button below to generate AI-powered stock analysis using Google Gemini
     </p>
 </div>
 """, unsafe_allow_html=True)
@@ -627,54 +631,50 @@ Historical Data Points: {len(data)} days
                     with st.expander("🔍 Debug: Prompt Being Sent"):
                         st.code(prompt)
                     
-                    # Call Ollama Local API
-                    st.info("🔗 Step 2: Connecting to Ollama at http://localhost:11434...")
-                    api_url = "http://localhost:11434/api/generate"
-                    payload = {
-                        "model": "llama2",
-                        "prompt": prompt,
-                        "stream": False,
-                        "temperature": 0.7
-                    }
+                    # Call Gemini API
+                    st.info("🔗 Step 2: Connecting to Google Gemini API...")
                     
-                    print(f"[DEBUG] Sending request to {api_url}")
-                    print(f"[DEBUG] Payload: {payload}")
+                    api_key = os.getenv("GEMINI_API_KEY")
+                    if not api_key:
+                        st.error("❌ GEMINI_API_KEY not found in environment variables")
+                        st.stop()
                     
-                    response = requests.post(api_url, json=payload, timeout=300)
+                    genai.configure(api_key=api_key)
+                    available_models = [m.name for m in genai.list_models() if 'generateContent' in getattr(m, 'supported_generation_methods', [])]
+                    print(f"[DEBUG] Compatible Gemini models: {available_models}")
+                    if not available_models:
+                        raise RuntimeError("No Gemini models available for content generation. Check your key and permissions.")
+
+                    preferred_model = 'models/gemini-pro'
+                    if preferred_model not in available_models:
+                        preferred_model = available_models[0]
+
+                    model = genai.GenerativeModel(preferred_model)
                     
-                    print(f"[DEBUG] Response status code: {response.status_code}")
-                    print(f"[DEBUG] Response headers: {response.headers}")
+                    print(f"[DEBUG] Using Gemini model: {preferred_model}")
+                    print(f"[DEBUG] Sending request to Gemini API")
+                    print(f"[DEBUG] Prompt length: {len(prompt)}")
                     
-                    response.raise_for_status()
+                    response = model.generate_content(prompt)
                     
-                    result = response.json()
-                    print(f"[DEBUG] Response JSON: {result}")
-                    print(f"[DEBUG] Response type: {type(result)}")
-                    print(f"[DEBUG] Response keys: {result.keys() if isinstance(result, dict) else 'N/A'}")
+                    print(f"[DEBUG] Response type: {type(response)}")
                     
-                    st.success("✅ Step 3: Got response from Ollama!")
+                    st.success("✅ Step 3: Got response from Gemini!")
                     
-                    # Handle both old and new Ollama API formats
-                    if isinstance(result, dict):
-                        # New format or standard format
-                        if "response" in result:
-                            report = result.get("response", "No response generated")
-                            print(f"[DEBUG] Got response from 'response' key: {type(report)}")
-                        else:
-                            # Try other possible keys
-                            report = str(result)
-                            print(f"[DEBUG] Response format unknown, converting to string")
+                    # Extract text from Gemini response
+                    if hasattr(response, 'text'):
+                        report = response.text
+                        print(f"[DEBUG] Got response text: {type(report)}")
                     else:
-                        # Unknown format
-                        report = str(result)
-                        print(f"[DEBUG] Result is not a dict, converting to string: {type(result)}")
+                        report = str(response)
+                        print(f"[DEBUG] Response format unknown, converting to string")
                     
                     print(f"[DEBUG] Final report type: {type(report)}")
                     print(f"[DEBUG] Final report (first 200 chars): {str(report)[:200]}")
                     
                     if not report or report.strip() == "":
-                        st.warning("⚠️ Report is empty. Ollama may not have generated content.")
-                        st.info(f"Full response data: {result}")
+                        st.warning("⚠️ Report is empty. Gemini may not have generated content.")
+                        st.info(f"Full response data: {response}")
                     else:
                         st.markdown("### 📋 Detailed AI Investment Analysis Report")
                         
@@ -705,90 +705,59 @@ Historical Data Points: {len(data)} days
                         with col3:
                             st.metric("Volatility Level", f"₹{volatility_30:.2f}", f"{(volatility_60/volatility_30 - 1)*100:+.1f}% vs 60d")
                     
-                except requests.exceptions.ConnectionError as e:
-                    print(f"[ERROR] Connection error: {e}")
-                    st.error("❌ Cannot connect to Ollama at http://localhost:11434")
-                    st.error("**Is Ollama running?** Follow these steps:")
+                except Exception as e:
+                    print(f"[ERROR] Gemini API error: {type(e).__name__}: {e}")
+                    st.error(f"❌ Gemini API error: {type(e).__name__} - {e}")
+                    st.error("**Is your GEMINI_API_KEY configured and valid?** Follow these steps:")
                     st.markdown("""
-1. Download Ollama from https://ollama.ai
-2. Install and run it
-3. Open PowerShell and run: `ollama pull llama2`
-4. Restart this app
-5. Try again!
+1. Get your API key from https://makersuite.google.com/app/apikey
+2. Add it to your `.env` file: `GEMINI_API_KEY=your_key_here`
+3. Restart this app
+4. Try again!
                     """)
                     
-                except requests.exceptions.Timeout as e:
-                    print(f"[ERROR] Timeout error: {e}")
-                    st.error("❌ Request timed out (timeout: 300s)")
-                    st.info("The Ollama model is taking too long to respond. This usually means:")
-                    st.markdown("""
-- Model is still loading (first time takes longer)
-- Your computer is processing a large prompt
-- Ollama needs more time
+                    if isinstance(e, requests.exceptions.Timeout):
+                        st.info("The Gemini API is taking too long to respond. This usually means:")
+                        st.markdown("""
+- Network connectivity issues
+- High server load
+- Large prompt size
 
 **Try again in 30 seconds.**
-                    """)
-                    
+                        """)
+
                 except requests.exceptions.HTTPError as e:
                     print(f"[ERROR] HTTP error: {e}")
-                    st.error(f"❌ HTTP Error: {response.status_code}")
-                    st.error(f"Response: {response.text}")
-                    
-                except Exception as e:
-                    print(f"[ERROR] Unexpected error: {type(e).__name__}: {e}")
-                    import traceback
-                    print(traceback.format_exc())
-                    st.markdown(f"""
-<div style='background: linear-gradient(90deg, #ef4444 10%, rgba(239, 68, 68, 0.1) 100%); 
-            border-left: 5px solid #ef4444; padding: 16px 20px; border-radius: 8px;'>
-    <p style='color: #991b1b; margin: 0; font-weight: 500;'>
-        ❌ Error generating report: {str(e)}
-    </p>
-</div>
-""", unsafe_allow_html=True)
-                    
-                    # Show detailed debug info
-                    with st.expander("🔍 Debug: Full Error Details"):
-                        st.error(f"Error Type: {type(e).__name__}")
-                        st.error(f"Error Message: {str(e)}")
-                        st.code(traceback.format_exc())
+                    st.error(f"❌ HTTP Error: {e.response.status_code if hasattr(e, 'response') else 'unknown'}")
+                    st.error(f"Response: {e.response.text if hasattr(e, 'response') else str(e)}")
     else:
         st.markdown("""
 <div style='background: linear-gradient(90deg, #f59e0b 10%, rgba(245, 158, 11, 0.1) 100%); 
             border-left: 5px solid #f59e0b; padding: 16px 20px; border-radius: 8px; margin-bottom: 20px;'>
     <h3 style='color: #92400e; margin: 0;'>
-        ⚠️ Ollama is Not Connected
+        ⚠️ Gemini API is Not Connected
     </h3>
 </div>
 """, unsafe_allow_html=True)
         
         st.markdown("""
-### ⚙️ Setup Guide for Local AI (3 Simple Steps)
+### ⚙️ Setup Guide for Google Gemini API (2 Simple Steps)
 
-#### Step 1: Download & Install Ollama
-1. Go to https://ollama.ai
-2. Download for Windows
-3. Run the installer
-4. Ollama will start automatically in the background
+#### Step 1: Get Your API Key
+1. Go to https://makersuite.google.com/app/apikey
+2. Sign in with your Google account
+3. Click "Create API key"
+4. Copy the API key
 
-#### Step 2: Download the Model
-Open **PowerShell** and run:
-```powershell
-ollama pull llama2
-```
-- Takes 5-10 minutes
-- Downloads ~4GB
-- You only need to do this ONCE
-
-#### Step 3: Restart This App
-1. Stop Streamlit: Press `Ctrl+C`
-2. Run: `streamlit run app.py`
-3. Come back to this page
-4. Ollama will be detected automatically!
+#### Step 2: Configure Environment Variable
+1. Create a `.env` file in the project root (copy from `.env.example`)
+2. Add your API key: `GEMINI_API_KEY=your_actual_api_key_here`
+3. Restart this app
+4. Gemini will be detected automatically!
 
 ---
 
-### ✨ Why Ollama is Perfect for You
+### ✨ Why Gemini API is Perfect for You
 
 - **No API Keys** - Run directly on your computer
 - **Always Available** - No deprecations or shutdowns
@@ -799,30 +768,20 @@ ollama pull llama2
 
 ### What's Happening?
 
-Hugging Face's free API keeps shutting down model endpoints. Ollama solves this by running everything locally on your computer - completely reliable and always works!
+Google Gemini is now the primary AI provider in this app. It uses cloud-based model APIs for reliable reporting and avoids local setup overhead.
 
-### Models Available in Ollama
+### Models Available in Gemini
 
-- `llama2` (recommended, good balance of speed & quality)
-- `mistral` (faster, smaller)
-- `neural-chat` (good for conversations)
-- `orca-mini` (very fast)
+- `gemini-pro` (best quality)
+- `gemini-1.5-realtime` (fast and responsive)
+- `gemini-1.5` (good balance of cost and performance)
 
-To try a different model, run in PowerShell:
-```powershell
-ollama pull mistral
-```
-
-Then ask me to change the `model: "llama2"` line in the code.
-
----
-
-**📌 Other Pages:** Dashboard, Analysis, and Model Comparison don't need Ollama and work perfectly!
+**📌 Other Pages:** Dashboard, Analysis, and Model Comparison don't require Gemini and work independently.
         """)
         
         # Show debug info
         with st.expander("🔧 Debug Info"):
-            st.code(f"Ollama Running: {'✅ Yes' if ollama_running else '❌ No'}\nStatus: {'Ready at http://localhost:11434' if ollama_running else 'Not connected - follow setup guide above'}")
+            st.code(f"Gemini Connected: {'✅ Yes' if gemini_connected else '❌ No'}\nAPI Key Loaded: {'✅' if os.getenv('GEMINI_API_KEY') else '❌'}")
 
 
 # PAGE 4: MODEL COMPARISON
@@ -917,26 +876,48 @@ elif page == "📈 Model Comparison":
         if predictions:
             st.markdown("---")
             st.subheader("📊 Forecast Comparison Chart")
-            
-            fig, ax = plt.subplots(figsize=(16, 7))
-            
-            ax.plot(train_set.index, train_set['Open'], label='Training Data', 
-                   linewidth=2.5, color='gray', alpha=0.7)
-            ax.plot(valid_set.index, valid_set['Open'], label='Actual Data', 
-                   linewidth=2.5, color='black')
-            
+
+            # Create interactive Plotly chart with hover info
+            fig = go.Figure()
+
+            fig.add_trace(go.Scatter(
+                x=train_set.index,
+                y=train_set['Open'],
+                mode='lines',
+                name='Training Data',
+                line=dict(color='gray', width=2.5),
+                hovertemplate='Date: %{x}<br>Price: %{y:.2f}<extra></extra>'
+            ))
+
+            fig.add_trace(go.Scatter(
+                x=valid_set.index,
+                y=valid_set['Open'],
+                mode='lines',
+                name='Actual Data',
+                line=dict(color='black', width=2.5),
+                hovertemplate='Date: %{x}<br>Price: %{y:.2f}<extra></extra>'
+            ))
+
             colors = {'Moving Average': '#FF6B6B', 'Auto ARIMA': '#4ECDC4', 'SARIMA': '#45B7D1'}
             for model_name, preds in predictions.items():
-                ax.plot(valid_set.index, preds, label=f'{model_name} Forecast', 
-                       linewidth=2, linestyle='--', color=colors.get(model_name, '#999'))
-            
-            ax.set_title('Stock Price Forecast Comparison', fontsize=16, fontweight='bold', pad=20)
-            ax.set_xlabel('Date', fontsize=12)
-            ax.set_ylabel('Log(Price)', fontsize=12)
-            ax.legend(loc='best', fontsize=11, framealpha=0.95)
-            ax.grid(alpha=0.3, linestyle='--')
-            plt.tight_layout()
-            st.pyplot(fig)
+                fig.add_trace(go.Scatter(
+                    x=valid_set.index,
+                    y=preds,
+                    mode='lines',
+                    name=f'{model_name} Forecast',
+                    line=dict(color=colors.get(model_name, '#999'), width=2, dash='dash'),
+                    hovertemplate='Date: %{x}<br>Forecast: %{y:.2f}<extra></extra>'
+                ))
+
+            fig.update_layout(
+                title='Stock Price Forecast Comparison',
+                xaxis_title='Date',
+                yaxis_title='Log(Price)',
+                template='plotly_white',
+                hovermode='x unified'
+            )
+
+            st.plotly_chart(fig, use_container_width=True)
             
             # Show best model
             if rmse_scores:
@@ -947,7 +928,7 @@ elif page == "📈 Model Comparison":
             st.subheader("🔮 True Future Forecasting")
             st.markdown("Leverage the mathematically superior model to predict incoming real-world stock prices out-of-sample.")
             
-            future_days = st.slider("Select Forecast Horizon (Business Days):", min_value=7, max_value=90, value=30, step=1)
+            future_days = st.slider("Select Forecast Horizon (Business Days):", min_value=1, max_value=2, value=1, step=1)
             
             button_col1, button_col2 = st.columns([1, 2])
             with button_col1:
