@@ -25,7 +25,6 @@ This repository contains code for predicting stock prices using various time ser
   - [ARIMA](#arima)
   - [SARIMA](#sarima)
 - [Usage](#usage)
-- [License](#license)
 
 ## Features
 
@@ -167,7 +166,3 @@ def sarima_prediction(data):
    arima_prediction(data)
    sarima_prediction(data)
    ```
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.

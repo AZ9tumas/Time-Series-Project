@@ -5,9 +5,9 @@ TN_BG        = "#1a1b2e"
 TN_BG_DARK   = "#13141f"
 TN_BG_CARD   = "#1e2139"
 TN_BG_HL     = "#292e42"
-TN_FG        = "#c0caf5"
-TN_FG_DIM    = "#a9b1d6"
-TN_COMMENT   = "#565f89"
+TN_FG        = "#f0f1ff"
+TN_FG_DIM    = "#e0e5f0"
+TN_COMMENT   = "#8a94b0"
 TN_BLUE      = "#7aa2f7"
 TN_CYAN      = "#73daca"
 TN_PURPLE    = "#bb9af7"
@@ -197,6 +197,20 @@ def apply_custom_styling():
             border: 1px solid {TN_BORDER} !important;
             border-radius: 8px !important;
             color: {TN_FG} !important;
+        }}
+
+        /* ── Spacing fixes for overlapping elements ── */
+        [data-testid="stExpander"] {{
+            margin-bottom: 16px !important;
+        }}
+
+        [data-testid="stAlert"] {{
+            margin-bottom: 16px !important;
+            margin-top: 12px !important;
+        }}
+
+        .streamlit-expanderHeader {{
+            margin-bottom: 12px !important;
         }}
     </style>
     """, unsafe_allow_html=True)

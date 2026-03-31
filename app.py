@@ -6,6 +6,8 @@ import seaborn as sns
 from statsmodels.tsa.stattools import adfuller
 from statsmodels.tsa.seasonal import seasonal_decompose
 from statsmodels.tsa.statespace.sarimax import SARIMAX
+from statsmodels.graphics.tsaplots import plot_acf, plot_pacf
+from statsmodels.tsa.stattools import acf, pacf
 from pmdarima.arima import auto_arima
 from sklearn.metrics import mean_squared_error, mean_absolute_error
 import requests
@@ -20,7 +22,8 @@ import plotly.graph_objects as go
 from datetime import datetime, timedelta
 from src.ui import apply_custom_styling, render_main_header, render_sidebar_header, render_footer, render_stock_info_card
 from src.models import (train_moving_average, train_auto_arima, train_sarima,
-                        train_historic_mean, train_seasonal_naive, generate_future_forecast)
+                        train_historic_mean, train_seasonal_naive, generate_future_forecast,
+                        determine_arima_parameters, determine_seasonal_parameters)
 
 warnings.filterwarnings('ignore')
 
@@ -458,7 +461,7 @@ if page == "📊 Dashboard":
             xaxis=dict(gridcolor='#292e42', showgrid=True),
             yaxis=dict(gridcolor='#292e42', showgrid=True),
             hovermode='x unified',
-            legend=dict(bgcolor='#1e2139', bordercolor='#292e42')
+            legend=dict(bgcolor='#1e2139', bordercolor='#292e42', font=dict(color='#f0f1ff'))
         )
         st.plotly_chart(fig_dash, use_container_width=True)
     except Exception as e:
@@ -514,6 +517,106 @@ elif page == "🔍 Analysis":
         except Exception as e:
             st.error(f"Error in stationarity test: {e}")
 
+    # ACF and PACF Analysis (displayed below, spanning full width)
+    st.markdown("---")
+    st.subheader("📊 ACF & PACF Analysis")
+    
+    try:
+        timeseries_log = np.log(data['Open'])
+        timeseries_log_diff = timeseries_log.diff().dropna()
+        
+        # Determine ARIMA parameters using ACF/PACF
+        p, d, q, pacf_values, acf_values = determine_arima_parameters(timeseries_log, adft[1])
+        
+        # Calculate ACF and PACF values for plotting
+        nlags = min(40, len(timeseries_log_diff)//2)
+        acf_vals = acf(timeseries_log_diff, nlags=nlags)
+        pacf_vals = pacf(timeseries_log_diff, nlags=nlags, method='ywmle')
+        
+        col_acf, col_pacf = st.columns(2)
+        
+        with col_acf:
+            # Create Plotly ACF chart
+            fig_acf = go.Figure()
+            
+            # Add bars for ACF values
+            fig_acf.add_trace(go.Bar(
+                x=np.arange(len(acf_vals)),
+                y=acf_vals,
+                name='ACF',
+                marker=dict(color='#9ece6a', opacity=0.8),
+                showlegend=False
+            ))
+            
+            # Add confidence interval lines
+            confidence_interval = 1.96 / np.sqrt(len(timeseries_log_diff))
+            fig_acf.add_hline(y=confidence_interval, line_dash="dash", line_color="#f7768e", 
+                            annotation_text="95% CI", annotation_position="right")
+            fig_acf.add_hline(y=-confidence_interval, line_dash="dash", line_color="#f7768e")
+            
+            fig_acf.update_layout(
+                title="Autocorrelation Function (ACF)",
+                xaxis_title="Lag",
+                yaxis_title="Autocorrelation",
+                hovermode='x unified',
+                plot_bgcolor='#16213e',
+                paper_bgcolor='#0f3460',
+                font=dict(color='#e0e5f0', size=11),
+                xaxis=dict(showgrid=True, gridwidth=1, gridcolor='#8a94b0'),
+                yaxis=dict(showgrid=True, gridwidth=1, gridcolor='#8a94b0'),
+                height=400,
+                margin=dict(l=50, r=50, t=50, b=50)
+            )
+            st.plotly_chart(fig_acf, use_container_width=True)
+            st.markdown(f"**Determined q (MA order): {q}**")
+        
+        with col_pacf:
+            # Create Plotly PACF chart
+            fig_pacf = go.Figure()
+            
+            # Add bars for PACF values
+            fig_pacf.add_trace(go.Bar(
+                x=np.arange(len(pacf_vals)),
+                y=pacf_vals,
+                name='PACF',
+                marker=dict(color='#bb9af7', opacity=0.8),
+                showlegend=False
+            ))
+            
+            # Add confidence interval lines
+            confidence_interval = 1.96 / np.sqrt(len(timeseries_log_diff))
+            fig_pacf.add_hline(y=confidence_interval, line_dash="dash", line_color="#f7768e", 
+                            annotation_text="95% CI", annotation_position="right")
+            fig_pacf.add_hline(y=-confidence_interval, line_dash="dash", line_color="#f7768e")
+            
+            fig_pacf.update_layout(
+                title="Partial Autocorrelation Function (PACF)",
+                xaxis_title="Lag",
+                yaxis_title="Partial Autocorrelation",
+                hovermode='x unified',
+                plot_bgcolor='#16213e',
+                paper_bgcolor='#0f3460',
+                font=dict(color='#e0e5f0', size=11),
+                xaxis=dict(showgrid=True, gridwidth=1, gridcolor='#8a94b0'),
+                yaxis=dict(showgrid=True, gridwidth=1, gridcolor='#8a94b0'),
+                height=400,
+                margin=dict(l=50, r=50, t=50, b=50)
+            )
+            st.plotly_chart(fig_pacf, use_container_width=True)
+            st.markdown(f"**Determined p (AR order): {p}**")
+        
+        # Show determined ARIMA parameters
+        st.info(f"""
+        **📌 ARIMA Parameters Determined from ACF/PACF:**
+        - **p (AR order):** {p}
+        - **d (Differencing):** {d}
+        - **q (MA order):** {q}
+        
+        These parameters will be used in the SARIMA model for forecasting.
+        """)
+    except Exception as e:
+        st.error(f"Error in ACF/PACF analysis: {e}")
+
 # PAGE 3: AI INSIGHTS
 elif page == "🤖 AI Insights":
     st.header("AI-Generated Analysis Report")
@@ -545,6 +648,7 @@ elif page == "🤖 AI Insights":
                 try:
                     # Prepare comprehensive data summary for AI
                     st.info("📊 Step 1: Preparing detailed analysis data...")
+                    st.markdown("")  # Add vertical spacing
                     
                     current_price = data['Open'].iloc[-1]
                     prev_30 = data['Open'].iloc[-30] if len(data) > 30 else data['Open'].iloc[0]
@@ -648,6 +752,8 @@ Historical Data Points: {len(data)} days
                     # Display the prompt being sent
                     with st.expander("🔍 Debug: Prompt Being Sent"):
                         st.code(prompt)
+                    
+                    st.markdown("")  # Add vertical spacing
                     
                     # Call Gemini API
                     st.info("🔗 Step 2: Connecting to Google Gemini API...")
@@ -842,7 +948,15 @@ elif page == "📈 Model Comparison":
         try:
             spinner_msg = f"Training {model_name}..." + (" (this may take a moment)" if model_name in ("Auto ARIMA", "SARIMA") else "")
             with st.spinner(spinner_msg):
-                preds_log, rms, mae = train_fn(train_set, valid_set)
+                # SARIMA returns 4 values (including parameters_info), others return 3
+                result = train_fn(train_set, valid_set)
+                if len(result) == 4:  # SARIMA
+                    preds_log, rms, mae, params_info = result
+                    sarima_params = params_info
+                else:  # Other models
+                    preds_log, rms, mae = result
+                    sarima_params = None
+                
                 # All models operate in log-space (df_new has np.log applied to Open prices).
                 # Back-transform with np.exp() so the comparison chart displays actual dollar prices.
                 preds_actual = np.exp(np.array(preds_log))
@@ -852,6 +966,14 @@ elif page == "📈 Model Comparison":
                 st.metric("RMSE (log scale)", f"{rms:.6f}")
             with c2:
                 st.metric("MAE (log scale)", f"{mae:.6f}")
+            
+            # Show parameters for SARIMA
+            if sarima_params:
+                st.markdown(f"""
+                **SARIMA Parameters ({sarima_params['method']} Method):**
+                - ARIMA: ({sarima_params['p']}, {sarima_params['d']}, {sarima_params['q']})
+                - Seasonal: ({sarima_params['P']}, {sarima_params['D']}, {sarima_params['Q']}, {sarima_params['seasonal_period']})
+                """)
 
             predictions_log[model_name]    = preds_log
             predictions_actual[model_name] = preds_actual
@@ -912,7 +1034,7 @@ elif page == "📈 Model Comparison":
             xaxis=dict(gridcolor='#292e42'),
             yaxis=dict(gridcolor='#292e42'),
             hovermode='x unified',
-            legend=dict(bgcolor='#1e2139', bordercolor='#292e42'),
+            legend=dict(bgcolor='#1e2139', bordercolor='#292e42', font=dict(color='#f0f1ff')),
         )
 
         st.plotly_chart(fig_cmp, use_container_width=True)
@@ -996,7 +1118,7 @@ elif page == "📈 Model Comparison":
                         xaxis=dict(gridcolor='#292e42'),
                         yaxis=dict(gridcolor='#292e42'),
                         hovermode='x unified',
-                        legend=dict(bgcolor='#1e2139', bordercolor='#292e42'),
+                        legend=dict(bgcolor='#1e2139', bordercolor='#292e42', font=dict(color='#f0f1ff')),
                     )
 
                     st.plotly_chart(fig_future, use_container_width=True)
