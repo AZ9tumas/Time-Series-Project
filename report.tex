@@ -1,14 +1,14 @@
 % ============================================================================
-% Stock Price Prediction Using Time Series Models and AI-Powered Analysis
-% IEEE Conference Format — Standalone Document
+% StockCast AI — Comprehensive Project Documentation
+% IEEE Conference Format
 % ============================================================================
 
-\documentclass[conference, 12pt]{IEEEtran}
+\documentclass[conference]{IEEEtran}
 
 % ---- Packages ----
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage{amsmath, amssymb}
+\usepackage{amsmath,amssymb,amsfonts}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{multirow}
@@ -21,29 +21,38 @@
 \usepackage{tikz}
 \usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc, fit, backgrounds}
 \usepackage{algorithm}
-\usepackage{algorithmic}
+\usepackage{algpseudocode}
 \usepackage{subcaption}
 \usepackage{enumitem}
 \usepackage{listings}
-\usepackage{fancyhdr}
-\usepackage{cite}
+\usepackage{textcomp}
+
+% ---- Colour definitions (Tokyo Night palette from src/ui.py) ----
+\definecolor{tnbg}{HTML}{1a1b2e}
+\definecolor{tnblue}{HTML}{7aa2f7}
+\definecolor{tncyan}{HTML}{73daca}
+\definecolor{tnpurple}{HTML}{bb9af7}
+\definecolor{tngreen}{HTML}{9ece6a}
+\definecolor{tnorange}{HTML}{ff9e64}
+\definecolor{tnred}{HTML}{f7768e}
+\definecolor{tnyellow}{HTML}{e0af68}
 
 % ---- Hyperref Setup ----
 \hypersetup{
     colorlinks=true,
-    linkcolor=blue!70!black,
-    citecolor=green!50!black,
-    urlcolor=blue!60!black
+    linkcolor=tnblue,
+    citecolor=tnblue,
+    urlcolor=tncyan
 }
 
-% ---- Listings Setup for Pseudocode ----
+% ---- Listings Setup ----
 \lstset{
-    basicstyle=\ttfamily\small,
-    keywordstyle=\color{blue!70!black}\bfseries,
-    commentstyle=\color{green!50!black}\itshape,
-    stringstyle=\color{red!60!black},
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\color{tnblue}\bfseries,
+    commentstyle=\color{gray}\itshape,
+    stringstyle=\color{tngreen},
     frame=single,
-    framerule=0.4pt,
+    rulecolor=\color{gray!40},
     breaklines=true,
     numbers=left,
     numberstyle=\tiny\color{gray},
@@ -77,174 +86,209 @@
 
 % ---- Title ----
 \title{
-    \LARGE Stock Price Prediction Using Time Series Models\\
-    and AI-Powered Market Analysis:\\[6pt]
-    \large A Comprehensive System Design and Implementation Study
+    \LARGE StockCast AI: Comprehensive Stock Price Forecasting\\
+    Using Time Series Models and Google Gemini Intelligence\\[6pt]
+    \large Architecture, Mathematical Foundations and Implementation Guide
 }
 
 \author{
-    \IEEEauthorblockN{Lumina AI Research}
+    \IEEEauthorblockN{Department of Computer Science}
     \IEEEauthorblockA{
-        Department of Computer Science\\
-        \textit{Stock Forecasting \& Quantitative Analysis}\\
+        Time-Series Analysis Project Documentation\\
         March 2026
     }
 }
 
 \maketitle
 
-% ---- Abstract ----
+% ═══════════════════════════════════════════════════════════════════════
+% ABSTRACT
+% ═══════════════════════════════════════════════════════════════════════
 \begin{abstract}
-Accurate stock price prediction remains one of the most challenging problems in computational finance, driven by the inherent volatility and non-linear dynamics of financial markets. This paper presents \textbf{Lumina AI}, a comprehensive stock price prediction system that integrates classical time series forecasting models with modern AI-powered market analysis. The system implements three forecasting models---Moving Average (MA), Auto ARIMA, and SARIMA---each targeting different temporal patterns in historical stock data. A robust multi-source data pipeline supports real-time data acquisition from over 60 ticker symbols across 9+ global stock exchanges via the Yahoo Finance API, alongside CSV-based data ingestion. Statistical preprocessing includes the Augmented Dickey-Fuller (ADF) stationarity test, logarithmic transformation, and additive seasonal decomposition to extract trend, seasonality, and residual components. Models are evaluated using Root Mean Squared Error (RMSE) and Mean Absolute Error (MAE) on a 90/10 train-validation split. Beyond statistical forecasting, the system integrates a locally-hosted Large Language Model (Llama~2 via Ollama) to generate AI-driven market momentum analysis, risk assessments, and investment recommendations using engineered prompts. The entire system is deployed as an interactive four-page Streamlit web dashboard featuring a premium glassmorphic UI design. This paper details the system architecture, mathematical foundations of each model, data preprocessing methodology, implementation decisions, and evaluation framework, serving as a comprehensive reference for practitioners and students in computational finance.
+StockCast AI is a web-based stock price forecasting application that integrates five classical time-series models---Historic Mean, Seasonal Na\"ive, Moving Average, Auto ARIMA, and SARIMA---with Google Gemini large-language-model analysis. Built on Streamlit, the platform fetches live equity data via the \texttt{yfinance} API, performs log-transformed model training with a 90/10 train--validation split, and provides an interactive four-page dashboard styled with a custom \emph{Tokyo Night} dark theme. All five models operate on log-transformed \texttt{Open} prices; predictions are back-transformed via exponentiation for display. A dedicated future-forecast engine retrains the best-performing model on 100\% of available data and projects prices over a user-defined horizon of up to 30 business days. This document provides students with a complete architectural reference: system design, mathematical foundations of each model, implementation details, evaluation methodology, user-interface design, and Google Gemini integration.
 \end{abstract}
 
 \begin{IEEEkeywords}
-    Time Series Forecasting, ARIMA, SARIMA, Moving Average, Stock Price Prediction, Stationarity Testing, Seasonal Decomposition, Large Language Models, Streamlit, Yahoo Finance API
+    Time Series Forecasting, ARIMA, SARIMA, Seasonal Na\"ive, Historic Mean, Moving Average, Stock Prediction, Google Gemini, Streamlit, yfinance
 \end{IEEEkeywords}
 
-% ============================================================================
+% ═══════════════════════════════════════════════════════════════════════
+% 1. INTRODUCTION
+% ═══════════════════════════════════════════════════════════════════════
 \section{Introduction}
 \label{sec:introduction}
 
-Financial markets generate massive volumes of temporal data, making stock price prediction a natural application domain for time series analysis. The ability to forecast future price movements---even approximately---has significant implications for portfolio management, risk mitigation, and algorithmic trading strategies. However, stock prices are influenced by a complex interplay of macroeconomic indicators, market sentiment, geopolitical events, and stochastic noise, making precise prediction inherently difficult~\cite{box2015time}.
+Financial markets generate massive volumes of temporal data, making stock price prediction a natural application domain for time-series analysis. Classical statistical models remain valuable because they are interpretable, computationally inexpensive, and provide strong baselines against which more complex methods can be measured~\cite{box2015time}.
 
-Classical statistical models from the ARIMA family have been foundational tools in time series forecasting since the seminal work of Box and Jenkins~\cite{boxjenkins1970}. These models capture autoregressive dependencies and integrate differencing to handle non-stationary series. Extensions such as SARIMA incorporate seasonal components, making them suitable for data exhibiting periodic patterns~\cite{hyndman2018forecasting}.
-
-More recently, the emergence of Large Language Models (LLMs) has opened new avenues for qualitative financial analysis. LLMs can synthesize numerical indicators into human-readable investment insights, bridging the gap between quantitative forecasting and actionable recommendations~\cite{wu2023bloomberggpt}.
+\subsection{Motivation}
+StockCast AI was built so that students can:
+\begin{itemize}[nosep]
+    \item Load real stock data from any global exchange via the Yahoo Finance API or CSV upload.
+    \item Observe how five models of increasing complexity fit the same series.
+    \item Understand the role of log-transformation and differencing in time-series modelling.
+    \item Compare models quantitatively via RMSE and MAE on a held-out validation set.
+    \item Generate AI-powered narrative analysis through Google Gemini.
+\end{itemize}
 
 \subsection{Objectives}
-This project aims to:
-\begin{enumerate}[leftmargin=*, noitemsep]
-    \item Design and implement a multi-model stock price prediction system supporting Moving Average, Auto ARIMA, and SARIMA forecasting.
-    \item Build a scalable data pipeline supporting 9+ global stock exchanges via the Yahoo Finance API and CSV-based data ingestion.
-    \item Integrate AI-powered market analysis using a locally-hosted LLM (Llama~2 via Ollama) for generating investment insights.
-    \item Deploy the system as an interactive web dashboard with statistical analysis, model comparison, and AI-generated reports.
+\begin{enumerate}[nosep]
+    \item Implement five forecasting models: Historic Mean, Seasonal Na\"ive, Moving Average, Auto ARIMA, and SARIMA.
+    \item Provide an automated model-comparison pipeline with leaderboard ranking.
+    \item Integrate Google Gemini for natural-language stock analysis.
+    \item Deliver a production-quality Streamlit dashboard with live data ingestion and a polished Tokyo Night UI theme.
+    \item Offer a future-forecast engine that projects prices out-of-sample using the best-performing model.
 \end{enumerate}
 
 \subsection{Contributions}
-The key contributions of this work include:
-\begin{itemize}[leftmargin=*, noitemsep]
-    \item A unified system combining three classical time series models with LLM-based qualitative analysis.
-    \item A multi-exchange data pipeline supporting automatic ticker resolution for NASDAQ, NYSE, NSE, BSE, LSE, TSX, JPX, HKEX, SGX, and ASX.
+\begin{itemize}[nosep]
+    \item A unified system combining five classical time-series models with LLM-based qualitative analysis via Google Gemini.
+    \item A multi-exchange data pipeline supporting automatic ticker resolution for NASDAQ, NYSE, NSE, BSE, LSE, TSX, JPX, and HKEX.
     \item An automated model evaluation framework with RMSE/MAE comparison and best-model selection.
-    \item A production-ready Streamlit web application with premium UI design.
+    \item A future-forecast engine that retrains on 100\% of data and projects prices for up to 30 business days.
+    \item A production-ready Streamlit web application with the Tokyo Night dark theme.
 \end{itemize}
 
-\subsection{Paper Organization}
-The remainder of this paper is organized as follows: Section~\ref{sec:literature} reviews related work. Section~\ref{sec:architecture} presents the system architecture. Section~\ref{sec:data} describes data collection and preprocessing. Section~\ref{sec:methodology} details the mathematical foundation of each model. Section~\ref{sec:implementation} discusses implementation specifics. Section~\ref{sec:results} covers evaluation methodology. Section~\ref{sec:features} highlights system features. Section~\ref{sec:conclusion} concludes with future directions.
+\subsection{Document Organisation}
+Section~\ref{sec:literature} reviews related work. Section~\ref{sec:architecture} presents the system architecture. Section~\ref{sec:data} describes data collection and preprocessing. Section~\ref{sec:methodology} details the mathematical foundation of each model. Section~\ref{sec:future} documents the future-forecast engine. Section~\ref{sec:results} covers the evaluation pipeline. Section~\ref{sec:implementation} discusses implementation specifics including the technology stack, project structure, and UI design. Section~\ref{sec:ai} explains the Google Gemini integration. Section~\ref{sec:conclusion} concludes with limitations and future work.
 
-% ============================================================================
+% ═══════════════════════════════════════════════════════════════════════
+% 2. LITERATURE REVIEW
+% ═══════════════════════════════════════════════════════════════════════
 \section{Literature Review}
 \label{sec:literature}
 
 \subsection{Time Series Analysis in Finance}
-Time series analysis involves modeling sequential data points to extract meaningful statistics and identify temporal patterns. In financial contexts, the primary goal is to forecast future asset prices based on historical observations. The foundational framework for autoregressive time series modeling was established by Box and Jenkins~\cite{boxjenkins1970}, who introduced the ARIMA methodology as a systematic approach to model identification, estimation, and diagnostic checking.
+Time-series analysis involves modelling sequential data points to extract meaningful statistics and identify temporal patterns. The foundational ARIMA methodology was established by Box and Jenkins~\cite{boxjenkins1970}, who introduced a systematic approach to model identification, estimation, and diagnostic checking.
 
 \subsection{ARIMA and Its Extensions}
-The AutoRegressive Integrated Moving Average (ARIMA) model combines three components: autoregression (AR), differencing (I) for stationarity, and a moving average (MA) error term. The model is parameterized as ARIMA$(p, d, q)$, where $p$ is the autoregressive order, $d$ is the degree of differencing, and $q$ is the moving average order~\cite{box2015time}.
+The ARIMA$(p,d,q)$ model combines autoregression (AR), differencing (I), and a moving-average error term (MA). SARIMA extends ARIMA by incorporating seasonal differencing and seasonal AR/MA terms, parameterised as SARIMA$(p,d,q)(P,D,Q)_s$~\cite{hyndman2018forecasting}.
 
-The Seasonal ARIMA (SARIMA) model extends ARIMA by incorporating seasonal differencing and seasonal AR/MA terms, parameterized as SARIMA$(p,d,q)(P,D,Q)_s$, where uppercase parameters denote seasonal components and $s$ is the seasonal period~\cite{hyndman2018forecasting}. SARIMA is particularly effective for data exhibiting periodic fluctuations, such as monthly or quarterly financial patterns.
+\subsection{Benchmark Forecasting Methods}
+Hyndman and Athanasopoulos~\cite{hyndman2018forecasting} formalised benchmark methods---na\"ive, seasonal na\"ive, drift, and the historic mean---that serve as lower bounds for forecast accuracy. Any proposed model must outperform these simple benchmarks to justify additional complexity.
 
 \subsection{Stationarity and the ADF Test}
-A fundamental assumption of ARIMA-family models is that the input series is stationary---i.e., its statistical properties (mean, variance, autocorrelation) do not change over time. The Augmented Dickey-Fuller (ADF) test~\cite{dickey1979distribution} is the standard hypothesis test for detecting unit roots in time series data. A $p$-value below 0.05 indicates rejection of the null hypothesis (non-stationarity), confirming the series is suitable for ARIMA modeling.
+A fundamental assumption of ARIMA-family models is stationarity. The Augmented Dickey--Fuller (ADF) test~\cite{dickey1979distribution} is the standard method for detecting unit roots. A $p$-value below 0.05 indicates rejection of the null hypothesis (non-stationarity), confirming the series is suitable for ARIMA modelling.
 
 \subsection{Automatic Parameter Selection}
-Manual selection of ARIMA parameters via ACF/PACF analysis is error-prone and time-consuming. The \texttt{pmdarima} library~\cite{pmdarima2020} implements a stepwise search algorithm that automatically identifies optimal $(p, d, q)$ parameters by minimizing information criteria (AIC/BIC), significantly reducing the modeling effort.
+The \texttt{pmdarima} library~\cite{pmdarima2020} implements a stepwise algorithm that automatically identifies optimal $(p,d,q)$ parameters by minimising the Akaike Information Criterion (AIC).
 
-\subsection{LLMs in Financial Analysis}
-Recent work has explored the use of Large Language Models for financial text analysis, sentiment detection, and report generation. BloombergGPT~\cite{wu2023bloomberggpt} demonstrated that domain-specific LLMs can outperform general-purpose models on financial NLP tasks. Open-source alternatives such as Llama~2~\cite{touvron2023llama} enable locally-hosted inference, addressing data privacy concerns inherent in cloud-based API services.
+\subsection{Large Language Models in Finance}
+Google's Gemini family of models~\cite{gemini2024} provides multi-modal generative AI capabilities. In StockCast AI, Gemini generates narrative investment-analysis reports by consuming computed statistical summaries. The model does not perform forecasting itself; rather, it interprets quantitative signals into readable paragraphs covering momentum, risk, and recommendations.
 
-% ============================================================================
+% ═══════════════════════════════════════════════════════════════════════
+% 3. SYSTEM ARCHITECTURE
+% ═══════════════════════════════════════════════════════════════════════
 \section{System Architecture}
 \label{sec:architecture}
 
-The Lumina AI system follows a three-layer architecture comprising a \textbf{Data Pipeline Layer}, a \textbf{Backend Processing Layer}, and a \textbf{Frontend Presentation Layer}. Fig.~\ref{fig:architecture} illustrates the complete system data flow.
+StockCast AI follows a four-layer architecture: \textbf{Data Layer}, \textbf{Processing Layer}, \textbf{Intelligence Layer}, and \textbf{Presentation Layer}. Fig.~\ref{fig:architecture} illustrates the complete system data flow.
 
-\begin{figure}[!ht]
+\begin{figure*}[!t]
     \centering
     \begin{tikzpicture}[node distance=0.9cm, auto, scale=0.85, every node/.style={scale=0.85}]
         % Data Sources
-        \node[startstop, fill=blue!12] (api) {Yahoo Finance API};
-        \node[startstop, fill=blue!12, right=1.2cm of api] (csv) {CSV Upload};
+        \node[startstop, fill=blue!12] (api) {yfinance API};
+        \node[startstop, fill=blue!12, right=1.0cm of api] (csv) {CSV Upload};
+        \node[startstop, fill=blue!12, right=1.0cm of csv] (local) {Local CSV Store};
 
-        % Data Pipeline
-        \node[process, below=0.8cm of $(api)!0.5!(csv)$, minimum width=4.8cm, fill=yellow!10]
-            (load) {Load into Pandas DataFrame};
-        \node[process, below=0.7cm of load, minimum width=4.8cm, fill=yellow!10]
-            (preprocess) {Preprocessing \& Cleaning};
-        \node[process, below=0.7cm of preprocess, minimum width=4.8cm, fill=yellow!10]
-            (feature) {Feature Engineering};
+        % Processing
+        \node[process, below=0.8cm of csv, minimum width=6cm, fill=yellow!10]
+            (preprocess) {Preprocessing (date parse, log transform, 90/10 split)};
 
         % Models
-        \node[process, below left=1cm and -0.3cm of feature, fill=green!10, minimum width=2cm]
+        \node[process, below left=1.2cm and 1.5cm of preprocess, fill=purple!10, minimum width=2cm]
+            (hm) {Historic Mean};
+        \node[process, right=0.35cm of hm, fill=yellow!15, minimum width=2cm]
+            (sn) {Seasonal Na\"ive};
+        \node[process, right=0.35cm of sn, fill=red!10, minimum width=2cm]
             (ma) {Moving Avg};
-        \node[process, below=1cm of feature, fill=green!10, minimum width=2cm]
+        \node[process, right=0.35cm of ma, fill=tncyan!15, minimum width=2cm]
             (arima) {Auto ARIMA};
-        \node[process, below right=1cm and -0.3cm of feature, fill=green!10, minimum width=2cm]
+        \node[process, right=0.35cm of arima, fill=blue!10, minimum width=2cm]
             (sarima) {SARIMA};
 
         % AI
-        \node[process, right=0.5cm of sarima, fill=purple!10, minimum width=2cm]
-            (llm) {Ollama LLM};
+        \node[process, right=0.6cm of sarima, fill=green!10, minimum width=2cm]
+            (llm) {Google Gemini};
 
         % Predictions
-        \node[process, below=1cm of arima, minimum width=4.8cm, fill=orange!10]
-            (predict) {Generate Predictions};
+        \node[process, below=1.2cm of ma, minimum width=5.5cm, fill=orange!10]
+            (predict) {Generate Predictions + Leaderboard};
 
         % Dashboard
-        \node[startstop, below=0.8cm of predict, minimum width=4.8cm, fill=red!8]
-            (dashboard) {Streamlit Dashboard};
+        \node[startstop, below left=1cm and -0.5cm of predict, fill=blue!8, minimum width=2cm]
+            (dash) {Dashboard};
+        \node[startstop, right=0.3cm of dash, fill=blue!8, minimum width=2cm]
+            (anal) {Analysis};
+        \node[startstop, right=0.3cm of anal, fill=blue!8, minimum width=2cm]
+            (aipage) {AI Insights};
+        \node[startstop, right=0.3cm of aipage, fill=blue!8, minimum width=2cm]
+            (comp) {Model Comparison};
 
         % Arrows
-        \draw[arrow] (api) -- (load);
-        \draw[arrow] (csv) -- (load);
-        \draw[arrow] (load) -- (preprocess);
-        \draw[arrow] (preprocess) -- (feature);
-        \draw[arrow] (feature) -- (ma);
-        \draw[arrow] (feature) -- (arima);
-        \draw[arrow] (feature) -- (sarima);
-        \draw[arrow] (feature.east) -| (llm);
+        \draw[arrow] (api) -- (preprocess);
+        \draw[arrow] (csv) -- (preprocess);
+        \draw[arrow] (local) -- (preprocess);
+        \draw[arrow] (preprocess) -- (hm);
+        \draw[arrow] (preprocess) -- (sn);
+        \draw[arrow] (preprocess) -- (ma);
+        \draw[arrow] (preprocess) -- (arima);
+        \draw[arrow] (preprocess) -- (sarima);
+        \draw[arrow] (preprocess.east) -| (llm);
+        \draw[arrow] (hm) -- (predict);
+        \draw[arrow] (sn) -- (predict);
         \draw[arrow] (ma) -- (predict);
         \draw[arrow] (arima) -- (predict);
         \draw[arrow] (sarima) -- (predict);
-        \draw[arrow] (llm) |- (predict);
-        \draw[arrow] (predict) -- (dashboard);
+        \draw[arrow] (llm) |- (aipage);
+        \draw[arrow] (predict) -- (dash);
+        \draw[arrow] (predict) -- (anal);
+        \draw[arrow] (predict) -- (comp);
 
         % Layer labels
         \begin{scope}[on background layer]
-            \node[fit=(api)(csv), draw=blue!30, fill=blue!3, rounded corners=5pt,
-                inner sep=8pt, label={[font=\scriptsize\bfseries, blue!60]above:Data Source Layer}] {};
-            \node[fit=(load)(preprocess)(feature), draw=yellow!50!black!30, fill=yellow!3,
+            \node[fit=(api)(csv)(local), draw=blue!30, fill=blue!3, rounded corners=5pt,
+                inner sep=8pt, label={[font=\scriptsize\bfseries, blue!60]above:Data Layer}] {};
+            \node[fit=(preprocess), draw=yellow!50!black!30, fill=yellow!3,
                 rounded corners=5pt, inner sep=8pt,
-                label={[font=\scriptsize\bfseries, yellow!60!black]left:Pipeline}] {};
-            \node[fit=(ma)(arima)(sarima)(llm), draw=green!40!black!30, fill=green!3,
+                label={[font=\scriptsize\bfseries, yellow!60!black]left:Processing}] {};
+            \node[fit=(hm)(sn)(ma)(arima)(sarima)(llm), draw=green!40!black!30, fill=green!3,
                 rounded corners=5pt, inner sep=8pt,
-                label={[font=\scriptsize\bfseries, green!50!black]left:Models}] {};
+                label={[font=\scriptsize\bfseries, green!50!black]left:Intelligence}] {};
+            \node[fit=(dash)(anal)(aipage)(comp), draw=red!30, fill=red!3,
+                rounded corners=5pt, inner sep=8pt,
+                label={[font=\scriptsize\bfseries, red!50!black]left:Presentation}] {};
         \end{scope}
     \end{tikzpicture}
-    \caption{System architecture and data flow of the Lumina AI stock prediction platform. Data enters via the Yahoo Finance API or CSV uploads, passes through preprocessing and feature engineering, is processed by three forecasting models and an LLM, and results are rendered on the Streamlit dashboard.}
+    \caption{StockCast AI end-to-end system architecture. Data enters via yfinance API, CSV upload, or cached local files. After preprocessing, five forecasting models and Google Gemini form the intelligence layer. The presentation layer exposes a four-page Streamlit dashboard.}
     \label{fig:architecture}
-\end{figure}
+\end{figure*}
 
-\subsection{Data Source Layer}
-The data source layer provides two mechanisms for acquiring stock data:
-\begin{itemize}[noitemsep]
-    \item \textbf{Yahoo Finance API} (\texttt{yfinance}): Programmatic access to historical OHLCV\footnote{Open, High, Low, Close, Volume} data for 60+ ticker symbols across 9+ global exchanges.
-    \item \textbf{CSV Upload}: Manual upload of historical stock data files conforming to the required schema (Date, Open, High, Low, Close, Volume).
-\end{itemize}
+\subsection{Data Layer}
+Three data-ingestion paths are supported:
+\begin{enumerate}[nosep]
+    \item \textbf{yfinance API} --- live ticker fetch with configurable date range; supports global exchanges (NASDAQ, NYSE, NSE, BSE, LSE, TSX, JPX, HKEX).
+    \item \textbf{CSV Upload} --- drag-and-drop upload of user-supplied CSV files containing \texttt{Date}, \texttt{Open}, \texttt{High}, \texttt{Low}, \texttt{Close}, and \texttt{Volume} columns.
+    \item \textbf{Local CSV Store} --- previously fetched or uploaded files are cached in a \texttt{data/} directory and appear in the sidebar stock selector, categorised by exchange with country flag emojis.
+\end{enumerate}
 
-\subsection{Backend Processing Layer}
-The backend performs data preprocessing (date parsing, numeric conversion, log transformation, train-test splitting), runs three forecasting models (Moving Average, Auto ARIMA, SARIMA), and interfaces with the Ollama LLM server for AI-powered analysis.
+\subsection{Processing Layer}
+Raw price data undergoes date parsing, numeric coercion, chronological sorting, log transformation ($y_t = \ln(x_t)$), and a 90/10 train--validation split. Full details in Section~\ref{sec:data}.
 
-\subsection{Frontend Presentation Layer}
-The frontend is built with Streamlit and organized into four distinct pages: \textit{Dashboard} (overview and price charts), \textit{Analysis} (stationarity tests and decomposition), \textit{Model Comparison} (multi-model evaluation), and \textit{AI Insights} (LLM-generated investment analysis).
+\subsection{Intelligence Layer}
+Contains five forecasting models (Section~\ref{sec:methodology}) and the Google Gemini integration (Section~\ref{sec:ai}). All models receive log-transformed \texttt{Open} prices and return predictions in log space; the presentation layer applies $\exp(\cdot)$ for display.
 
-% ============================================================================
+\subsection{Presentation Layer}
+A Streamlit application (\texttt{app.py}) exposes four pages via a sidebar radio selector: Dashboard, Analysis, AI Insights, and Model Comparison. Each page is documented in Section~\ref{sec:ui}.
+
+% ═══════════════════════════════════════════════════════════════════════
+% 4. DATA COLLECTION AND PREPROCESSING
+% ═══════════════════════════════════════════════════════════════════════
 \section{Data Collection and Preprocessing}
 \label{sec:data}
 
 \subsection{Multi-Exchange Data Acquisition}
-The system supports data acquisition from multiple global stock exchanges. Table~\ref{tab:exchanges} summarizes the supported exchanges and their ticker format conventions.
+The system supports data acquisition from multiple global stock exchanges. Table~\ref{tab:exchanges} summarises the supported exchanges and their ticker format conventions.
 
 \begin{table}[!ht]
     \centering
@@ -255,318 +299,341 @@ The system supports data acquisition from multiple global stock exchanges. Table
         \toprule
         \textbf{Region} & \textbf{Exchange} & \textbf{Suffix} & \textbf{Example} \\
         \midrule
-        USA     & NASDAQ / NYSE  & (none) & \texttt{AAPL}        \\
+        USA     & NASDAQ / NYSE  & (none)        & \texttt{AAPL}        \\
         India   & NSE            & \texttt{.NS}  & \texttt{TATASTEEL.NS} \\
         India   & BSE            & \texttt{.BO}  & \texttt{TATASTEEL.BO} \\
         UK      & LSE            & \texttt{.L}   & \texttt{HSBA.L}       \\
         Canada  & TSX            & \texttt{.TO}  & \texttt{SHOP.TO}      \\
         Japan   & TSE / JPX      & \texttt{.T}   & \texttt{7203.T}       \\
         Hong Kong & HKEX         & \texttt{.HK}  & \texttt{9988.HK}      \\
-        Singapore & SGX          & \texttt{.SI}  & \texttt{D05.SI}       \\
-        Australia & ASX          & \texttt{.AX}  & \texttt{BHP.AX}       \\
         \bottomrule
     \end{tabular}
 \end{table}
 
-Data is fetched using the \texttt{yfinance} library~\cite{yfinance2023}, which interfaces with the Yahoo Finance API. The user specifies a ticker symbol and date range, and the system downloads the corresponding OHLCV data, saves it as a CSV file in the \texttt{data/} directory, and loads it into the application pipeline.
+Data is fetched using the \texttt{yfinance} library~\cite{yfinance2023}. The sidebar ``Fetch API'' tab lets the user enter a ticker symbol and date range; the downloaded OHLCV data is saved as a CSV in the \texttt{data/} directory and loaded into the pipeline.
 
 \subsection{Data Preprocessing Pipeline}
 
-The raw data undergoes a series of preprocessing steps:
+The raw data undergoes the following steps inside the cached \texttt{load\_data()} function and the Model Comparison page:
 
-\begin{enumerate}[noitemsep]
-    \item \textbf{Date Parsing}: The \texttt{Date} column is converted to \texttt{datetime64} format with strict \texttt{YYYY-MM-DD} parsing. Rows with unparseable dates (e.g., yfinance metadata tags) are dropped.
-    \item \textbf{Numeric Conversion}: Price columns (\texttt{Open}, \texttt{High}, \texttt{Low}, \texttt{Close}) and \texttt{Volume} are coerced to numeric types, with invalid entries converted to \texttt{NaN} and dropped.
-    \item \textbf{Sorting}: Data is sorted by date in ascending order (oldest first), then reversed for index-based access where the most recent date corresponds to index~0.
-    \item \textbf{Logarithmic Transformation}: For model training, the \texttt{Open} price is transformed using the natural logarithm:
+\begin{enumerate}[nosep]
+    \item \textbf{Date Parsing:} The \texttt{Date} column is converted to \texttt{datetime64} with format \texttt{\%Y-\%m-\%d}. Unparseable rows (e.g.\ yfinance metadata) are coerced to \texttt{NaT} and dropped.
+    \item \textbf{Numeric Conversion:} Price columns (\texttt{Open}, \texttt{High}, \texttt{Low}, \texttt{Close}) and \texttt{Volume} are coerced to numeric types; invalid entries become \texttt{NaN} and are dropped.
+    \item \textbf{Chronological Sorting:} Data is sorted ascending by date to preserve temporal ordering, then the \texttt{Date} column is set as the DataFrame index.
+    \item \textbf{Log Transformation:} Before model training, the \texttt{Open} price is transformed:
     \begin{equation}
         y_t = \ln(x_t)
         \label{eq:log_transform}
     \end{equation}
-    where $x_t$ is the raw price at time $t$. This transformation stabilizes variance and normalizes the distribution, which is a prerequisite for ARIMA-family models.
-    \item \textbf{Train-Validation Split}: The transformed series is split into training (90\%) and validation (10\%) sets:
+    This stabilises variance and converts multiplicative trends into additive ones---an assumption of ARIMA-family models.
+    \item \textbf{Train--Validation Split:} Using ceiling division:
     \begin{equation}
         n_{\text{train}} = \lceil 0.9 \times N \rceil, \quad n_{\text{valid}} = N - n_{\text{train}}
     \end{equation}
-    where $N$ is the total number of observations.
+    where $N$ is the total number of observations. The first $n_{\text{train}}$ rows form the training set; the remainder forms the validation set.
 \end{enumerate}
 
 \subsection{Stationarity Assessment}
 
-Before applying ARIMA-family models, the series must be tested for stationarity. The system applies the Augmented Dickey-Fuller (ADF) test~\cite{dickey1979distribution} on the log-differenced series:
-
+The Analysis page applies the Augmented Dickey--Fuller (ADF) test~\cite{dickey1979distribution} on the first-differenced log series:
 \begin{equation}
-    \Delta y_t = y_t - y_{t-1}
+    \Delta y_t = y_t - y_{t-1} = \ln(x_t) - \ln(x_{t-1})
 \end{equation}
-
-The ADF test evaluates the null hypothesis $H_0$: \textit{the series has a unit root} (non-stationary). The test statistic, $p$-value, and critical values at 1\%, 5\%, and 10\% significance levels are computed using \texttt{statsmodels.tsa.stattools.adfuller} with automatic lag selection (\texttt{autolag='AIC'}). A $p$-value $< 0.05$ leads to rejection of $H_0$, confirming stationarity.
+The test evaluates the null hypothesis $H_0$: \textit{the series has a unit root} (non-stationary). The test statistic, $p$-value, and critical values at 1\%, 5\%, and 10\% significance levels are computed using \texttt{adfuller} with \texttt{autolag='AIC'}. A $p$-value $< 0.05$ confirms stationarity.
 
 \subsection{Seasonal Decomposition}
 
-The system decomposes the time series into three components using the additive model:
-
+The system decomposes the time series into three additive components:
 \begin{equation}
     y_t = T_t + S_t + R_t
     \label{eq:decomposition}
 \end{equation}
+where $T_t$ is the trend, $S_t$ is the seasonal component, and $R_t$ is the residual. The decomposition period is dynamically set to:
+\begin{equation}
+    \text{period} = \min\!\bigl(30,\;\max(2,\;\lfloor N/2 \rfloor)\bigr)
+\end{equation}
+to accommodate datasets of varying lengths.
 
-where $T_t$ is the trend component, $S_t$ is the seasonal component, and $R_t$ is the residual. The decomposition period is dynamically set to $\min(30, \max(2, \lfloor N/2 \rfloor))$ to accommodate datasets of varying lengths, preventing \texttt{NaN} values in the trend estimate for small datasets.
-
-% ============================================================================
-\section{Methodology}
+% ═══════════════════════════════════════════════════════════════════════
+% 5. METHODOLOGY — FORECASTING MODELS
+% ═══════════════════════════════════════════════════════════════════════
+\section{Forecasting Models}
 \label{sec:methodology}
 
-This section presents the mathematical foundation of each forecasting model implemented in the system.
+All five models are implemented in \texttt{src/models.py}. Each function receives \texttt{train\_set} and \texttt{valid\_set} (DataFrames with a log-transformed \texttt{Open} column) and returns a tuple \texttt{(predictions, RMSE, MAE)}.
 
-\subsection{Moving Average Model}
+% ── 5.1 Historic Mean ─────────────────────────────────────────────────
+\subsection{Historic Mean}
+\label{subsec:hm}
+
+\subsubsection{Theory}
+The Historic Mean is the simplest possible baseline. It predicts the arithmetic mean of all training observations for every future time step:
+\begin{equation}
+    \hat{y}_{t} = \bar{y}_{\text{train}} = \frac{1}{n_{\text{train}}} \sum_{i=1}^{n_{\text{train}}} y_i \qquad \forall\; t \in \text{validation set}
+    \label{eq:hm}
+\end{equation}
+Because the prediction is a flat horizontal line, this model captures the \emph{level} of the series but ignores trend, seasonality, and all temporal dynamics.
+
+\subsubsection{Purpose}
+The Historic Mean is intentionally na\"ive. Any useful model \emph{must} outperform it. If a complex model (e.g.\ SARIMA) cannot beat the flat mean, this signals overfitting, poor hyper-parameter choice, or insufficient data.
+
+\subsubsection{Implementation}
+\begin{algorithm}[H]
+\caption{Historic Mean Forecast (\texttt{train\_historic\_mean})}\label{alg:hm}
+\begin{algorithmic}[1]
+\Require Training set $\mathbf{y}_{\text{train}}$, Validation set $\mathbf{y}_{\text{valid}}$
+\State $\mu \gets \text{mean}(\mathbf{y}_{\text{train}})$
+\State $\hat{\mathbf{y}} \gets [\mu, \mu, \ldots, \mu]$ \Comment{length $= |\mathbf{y}_{\text{valid}}|$}
+\State \Return $\hat{\mathbf{y}},\; \text{RMSE}(\mathbf{y}_{\text{valid}}, \hat{\mathbf{y}}),\; \text{MAE}(\mathbf{y}_{\text{valid}}, \hat{\mathbf{y}})$
+\end{algorithmic}
+\end{algorithm}
+
+% ── 5.2 Seasonal Naive ────────────────────────────────────────────────
+\subsection{Seasonal Na\"ive}
+\label{subsec:sn}
+
+\subsubsection{Theory}
+The Seasonal Na\"ive method forecasts by repeating observations from exactly one season ago. Given a season length~$s$:
+\begin{equation}
+    \hat{y}_{t} = y_{t - s}
+    \label{eq:sn}
+\end{equation}
+In StockCast AI the default season length is $s = 5$, corresponding to one trading week (Monday through Friday).
+
+\subsubsection{Rolling-History Mechanism}
+The implementation uses a \emph{rolling history buffer}. Initially the buffer contains all training values. For each validation step:
+\begin{enumerate}[nosep]
+    \item The prediction is the value at index $(\text{len(history)} - s)$.
+    \item The prediction itself is appended to the history, so subsequent steps can reference it as a lag value.
+\end{enumerate}
+If insufficient history exists (fewer than~$s$ observations), the model falls back to the training mean.
+
+\subsubsection{Why $s = 5$?}
+Stock exchanges are closed on weekends. Using $s=5$ means Monday's forecast equals the previous Monday's value, Tuesday's equals the previous Tuesday's, and so on. This captures weekly periodicity---for instance, the well-documented \emph{Monday effect} in equity markets~\cite{hyndman2018forecasting}.
+
+\subsubsection{Implementation}
+\begin{algorithm}[H]
+\caption{Seasonal Na\"ive Forecast (\texttt{train\_seasonal\_naive})}\label{alg:sn}
+\begin{algorithmic}[1]
+\Require $\mathbf{y}_{\text{train}}$, $\mathbf{y}_{\text{valid}}$, season length $s=5$
+\State $\text{history} \gets \text{list}(\mathbf{y}_{\text{train}})$
+\State $\hat{\mathbf{y}} \gets [\ ]$
+\For{$i = 0$ \textbf{to} $|\mathbf{y}_{\text{valid}}| - 1$}
+    \State $k \gets \text{len(history)} - s$
+    \If{$k \ge 0$}
+        \State $\hat{y}_i \gets \text{history}[k]$
+    \Else
+        \State $\hat{y}_i \gets \text{mean}(\mathbf{y}_{\text{train}})$
+    \EndIf
+    \State append $\hat{y}_i$ to history
+    \State append $\hat{y}_i$ to $\hat{\mathbf{y}}$
+\EndFor
+\State \Return $\hat{\mathbf{y}},\; \text{RMSE},\; \text{MAE}$
+\end{algorithmic}
+\end{algorithm}
+
+% ── 5.3 Moving Average ────────────────────────────────────────────────
+\subsection{Moving Average}
 \label{subsec:ma}
 
-The Moving Average model serves as a baseline forecasting method. For each validation step $i$, the predicted value is computed as the running average of all available data:
-
+\subsubsection{Theory}
+The Simple Moving Average (SMA) forecasts each future value as the average of a running window. In StockCast AI the window size equals the length of the validation set,~$m$:
 \begin{equation}
     \hat{y}_{n+i} = \frac{1}{m}\left(\sum_{j=n-m+i}^{n-1} y_j + \sum_{k=0}^{i-1} \hat{y}_{n+k}\right)
     \label{eq:ma}
 \end{equation}
+where $y_j$ are actual training values and $\hat{y}_{n+k}$ are previously generated predictions. This recursive formulation means early predictions are heavily influenced by training data, while later predictions are increasingly influenced by prior predictions, producing a smoothly decaying curve.
 
-where $m$ is the number of validation samples, $y_j$ represents actual training values, and $\hat{y}_{n+k}$ are previously predicted values. This recursive formulation means each prediction incorporates both historical data and prior predictions, creating a smoothed forecast trajectory.
-
+\subsubsection{Implementation}
 \begin{algorithm}[H]
-    \caption{Moving Average Forecasting}
+    \caption{Moving Average Forecasting (\texttt{train\_moving\_average})}
     \label{alg:ma}
     \begin{algorithmic}[1]
-        \REQUIRE Training set $\mathcal{T}$, Validation set $\mathcal{V}$
-        \ENSURE Predictions $\hat{\mathbf{y}}$, RMSE, MAE
-        \STATE $m \leftarrow |\mathcal{V}|$
-        \STATE $\hat{\mathbf{y}} \leftarrow []$ \COMMENT{Empty prediction list}
-        \FOR{$i = 0$ to $m-1$}
-            \STATE $S_{\text{train}} \leftarrow \sum_{j=|\mathcal{T}|-m+i}^{|\mathcal{T}|-1} \mathcal{T}_j$
-            \STATE $S_{\text{pred}} \leftarrow \sum_{k=0}^{i-1} \hat{y}_k$
-            \STATE $\hat{y}_i \leftarrow (S_{\text{train}} + S_{\text{pred}}) / m$
-            \STATE Append $\hat{y}_i$ to $\hat{\mathbf{y}}$
-        \ENDFOR
-        \STATE Compute RMSE, MAE from $\hat{\mathbf{y}}$ and $\mathcal{V}$
-        \RETURN $\hat{\mathbf{y}}$, RMSE, MAE
+        \Require Training set $\mathcal{T}$, Validation set $\mathcal{V}$
+        \Ensure Predictions $\hat{\mathbf{y}}$, RMSE, MAE
+        \State $m \gets |\mathcal{V}|$
+        \State $\hat{\mathbf{y}} \gets []$
+        \For{$i = 0$ to $m-1$}
+            \State $S_{\text{train}} \gets \sum_{j=|\mathcal{T}|-m+i}^{|\mathcal{T}|-1} \mathcal{T}_j$
+            \State $S_{\text{pred}} \gets \sum_{k=0}^{i-1} \hat{y}_k$
+            \State $\hat{y}_i \gets (S_{\text{train}} + S_{\text{pred}}) / m$
+            \State Append $\hat{y}_i$ to $\hat{\mathbf{y}}$
+        \EndFor
+        \State Compute RMSE, MAE from $\hat{\mathbf{y}}$ and $\mathcal{V}$
+        \State \Return $\hat{\mathbf{y}}$, RMSE, MAE
     \end{algorithmic}
 \end{algorithm}
 
-This model is computationally efficient ($O(m)$ time complexity) and provides interpretable forecasts, but lacks the ability to capture autoregressive patterns or trend dynamics.
+This model is computationally efficient ($O(m)$) and provides interpretable forecasts, but cannot capture autoregressive patterns or trend dynamics.
 
-\subsection{Auto ARIMA Model}
+% ── 5.4 Auto ARIMA ────────────────────────────────────────────────────
+\subsection{Auto ARIMA}
 \label{subsec:arima}
 
 \subsubsection{Theoretical Foundation}
-The ARIMA$(p, d, q)$ model combines three components:
-
-\begin{itemize}[noitemsep]
-    \item \textbf{AR($p$)} --- Autoregressive: current value depends linearly on $p$ past values.
-    \item \textbf{I($d$)} --- Integrated: the series is differenced $d$ times to achieve stationarity.
-    \item \textbf{MA($q$)} --- Moving Average: the error term is a linear combination of $q$ past forecast errors.
+The ARIMA$(p,d,q)$ model combines three components:
+\begin{itemize}[nosep]
+    \item \textbf{AR($p$)} --- current value depends linearly on $p$ past values.
+    \item \textbf{I($d$)} --- the series is differenced $d$ times for stationarity.
+    \item \textbf{MA($q$)} --- the error term is a linear combination of $q$ past forecast errors.
 \end{itemize}
-
-The general ARIMA$(p, d, q)$ model is defined as:
-
+The general form is:
 \begin{equation}
     \phi(B)(1-B)^d y_t = \theta(B)\epsilon_t
     \label{eq:arima}
 \end{equation}
-
 where $B$ is the backshift operator ($By_t = y_{t-1}$), and:
-
 \begin{align}
     \phi(B) &= 1 - \phi_1 B - \phi_2 B^2 - \cdots - \phi_p B^p \label{eq:ar_poly} \\
     \theta(B) &= 1 + \theta_1 B + \theta_2 B^2 + \cdots + \theta_q B^q \label{eq:ma_poly}
 \end{align}
-
-are the autoregressive and moving average characteristic polynomials, respectively, and $\epsilon_t \sim \text{WN}(0, \sigma^2)$ is white noise.
+are the autoregressive and moving average polynomials, and $\epsilon_t \sim \text{WN}(0, \sigma^2)$ is white noise.
 
 \subsubsection{Automatic Parameter Selection}
-Rather than manually identifying $(p, d, q)$ through ACF/PACF analysis, the system employs the \texttt{pmdarima.auto\_arima} algorithm~\cite{pmdarima2020}, which performs a stepwise search over the parameter space:
-
+The system uses \texttt{pmdarima.auto\_arima}~\cite{pmdarima2020} for stepwise search:
 \begin{equation}
     (p^*, d^*, q^*) = \underset{p \in [0,3],\; d=1,\; q \in [0,3]}{\arg\min} \text{AIC}(p, d, q)
     \label{eq:auto_arima_search}
 \end{equation}
+where $\text{AIC} = 2k - 2\ln(\hat{L})$, $k$ is the number of parameters, and $\hat{L}$ is the maximised likelihood. Seasonal components are disabled (\texttt{seasonal=False}), since SARIMA handles seasonality in a separate model.
 
-The search is configured with:
-\begin{itemize}[noitemsep]
-    \item $p \in \{0, 1, 2, 3\}$, $q \in \{0, 1, 2, 3\}$: AR and MA order ranges
-    \item $d = 1$: first-order differencing (fixed)
-    \item \texttt{seasonal=False}: non-seasonal variant (SARIMA handles seasonality separately)
-    \item Optimization criterion: Akaike Information Criterion (AIC)
-\end{itemize}
+\subsubsection{Configuration in StockCast AI}
+\begin{lstlisting}[language=Python, caption={Auto ARIMA configuration in \texttt{src/models.py}}]
+model_arima = auto_arima(
+    train_set['Open'],
+    start_p=0, start_q=0,
+    max_p=3, max_q=3,
+    seasonal=False, d=1,
+    trace=False,
+    error_action='ignore',
+    suppress_warnings=True
+)
+forecast = model_arima.predict(
+    n_periods=len(valid_set)
+)
+\end{lstlisting}
 
-Once optimal parameters are discovered, the model generates $n_{\text{valid}}$ step-ahead forecasts using the \texttt{predict} method.
-
-\subsection{SARIMA Model}
+% ── 5.5 SARIMA ────────────────────────────────────────────────────────
+\subsection{SARIMA}
 \label{subsec:sarima}
 
 \subsubsection{Theoretical Foundation}
-The Seasonal ARIMA model, denoted SARIMA$(p,d,q)(P,D,Q)_s$, extends ARIMA by incorporating seasonal autoregressive and seasonal moving average terms at lag multiples of the seasonal period $s$:
-
+SARIMA$(p,d,q)(P,D,Q)_s$ extends ARIMA with seasonal polynomials:
 \begin{equation}
     \Phi(B^s)\phi(B)(1-B)^d(1-B^s)^D y_t = \Theta(B^s)\theta(B)\epsilon_t
     \label{eq:sarima}
 \end{equation}
+where $\Phi(B^s)$ and $\Theta(B^s)$ are seasonal AR/MA polynomials, and $(1-B^s)^D$ applies seasonal differencing of order $D$ at period $s$.
 
-where:
-\begin{align}
-    \Phi(B^s) &= 1 - \Phi_1 B^s - \Phi_2 B^{2s} - \cdots - \Phi_P B^{Ps} \\
-    \Theta(B^s) &= 1 + \Theta_1 B^s + \Theta_2 B^{2s} + \cdots + \Theta_Q B^{Qs}
-\end{align}
-
-are the seasonal AR and MA polynomials, and $(1-B^s)^D$ applies seasonal differencing.
-
-\subsubsection{Configuration}
-The system uses a fixed SARIMA configuration as a robust baseline:
-
+\subsubsection{Configuration in StockCast AI}
+The application uses fixed parameters:
 \begin{equation}
     \text{SARIMA}(1,1,1)(1,1,1)_{12}
     \label{eq:sarima_config}
 \end{equation}
+where $s=12$ captures approximately bi-weekly or monthly patterns in daily trading data ($\approx$12 trading days $\approx$ 2.5 calendar weeks).
 
-This configuration implies:
-\begin{itemize}[noitemsep]
-    \item \textbf{Non-seasonal}: AR(1), differencing order 1, MA(1)
-    \item \textbf{Seasonal}: Seasonal AR(1), seasonal differencing 1, seasonal MA(1), period $s=12$ (monthly)
-    \item \texttt{enforce\_stationarity=False}: Relaxes the constraint that AR roots must lie outside the unit circle, allowing convergence on challenging datasets.
-    \item \texttt{enforce\_invertibility=False}: Relaxes the MA invertibility constraint.
-\end{itemize}
+\begin{lstlisting}[language=Python, caption={SARIMA configuration in \texttt{src/models.py}}]
+model = SARIMAX(
+    train_set['Open'],
+    order=(1, 1, 1),
+    seasonal_order=(1, 1, 1, 12),
+    enforce_stationarity=False,
+    enforce_invertibility=False
+)
+results = model.fit(disp=False)
+forecast = results.get_forecast(
+    steps=len(valid_set)
+).predicted_mean.values
+\end{lstlisting}
 
-The model is fitted using Maximum Likelihood Estimation (MLE) via the \texttt{statsmodels.tsa.statespace.SARIMAX} implementation~\cite{statsmodels2010}, and forecasts are generated using the \texttt{get\_forecast} method which provides point predictions along with confidence intervals.
+\texttt{enforce\_stationarity=False} and \texttt{enforce\_invertibility=False} relax parameter constraints, allowing the optimiser to explore a wider parameter space at the risk of non-stationary or non-invertible solutions.
 
-\textbf{Design Rationale}: Fixed parameters $(1,1,1)(1,1,1)_{12}$ were chosen as a general-purpose baseline that balances model complexity with computational efficiency. This avoids overfitting on short time series while still capturing both short-term dependencies and monthly seasonal patterns.
+\subsubsection{Comparison with Auto ARIMA}
+
+\begin{table}[H]
+    \centering
+    \caption{Auto ARIMA vs.\ SARIMA in StockCast AI}
+    \label{tab:arima_vs_sarima}
+    \begin{tabular}{@{}lcc@{}}
+        \toprule
+        \textbf{Property} & \textbf{Auto ARIMA} & \textbf{SARIMA} \\
+        \midrule
+        Parameter selection & Automatic (AIC) & Fixed \\
+        Seasonal component  & No               & Yes $(1,1,1)_{12}$ \\
+        Library             & \texttt{pmdarima} & \texttt{statsmodels} \\
+        Training speed      & Slower (search)   & Faster (single fit) \\
+        Flexibility         & High              & Moderate \\
+        \bottomrule
+    \end{tabular}
+\end{table}
 
 \subsection{Evaluation Metrics}
 \label{subsec:metrics}
 
-Models are evaluated using two complementary error metrics computed on the validation set:
+Models are evaluated using two complementary error metrics computed in log space:
 
 \subsubsection{Root Mean Squared Error (RMSE)}
 \begin{equation}
     \text{RMSE} = \sqrt{\frac{1}{n}\sum_{i=1}^{n}\left(y_i - \hat{y}_i\right)^2}
     \label{eq:rmse}
 \end{equation}
-
-RMSE penalizes large errors disproportionately due to the squaring operation, making it sensitive to outliers.
+RMSE penalises large errors disproportionately due to squaring.
 
 \subsubsection{Mean Absolute Error (MAE)}
 \begin{equation}
     \text{MAE} = \frac{1}{n}\sum_{i=1}^{n}\left|y_i - \hat{y}_i\right|
     \label{eq:mae}
 \end{equation}
+MAE provides a linear penalty and is more robust to outliers. Together, RMSE and MAE give a comprehensive view: if RMSE $\gg$ MAE, the model produces occasional large errors; if RMSE $\approx$ MAE, errors are uniformly distributed.
 
-MAE provides a linear penalty and is more robust to outliers. Together, RMSE and MAE give a comprehensive view of model accuracy: if RMSE $\gg$ MAE, the model produces occasional large errors; if RMSE $\approx$ MAE, errors are uniformly distributed.
+\textbf{Why log-space evaluation?}  Evaluating in log space ensures that percentage errors are treated equally regardless of price level. A \$1 error on a \$10 stock and a \$10 error on a \$100 stock produce the same log-space residual ($\approx 0.1$). This is important when comparing models across stocks.
 
-\subsection{AI-Powered Market Analysis}
-\label{subsec:ai_analysis}
+% ═══════════════════════════════════════════════════════════════════════
+% 6. FUTURE FORECAST ENGINE
+% ═══════════════════════════════════════════════════════════════════════
+\section{Future Forecast Engine}
+\label{sec:future}
 
-Beyond statistical forecasting, the system integrates a locally-hosted Large Language Model for qualitative market analysis.
+The function \texttt{generate\_future\_forecast()} in \texttt{src/models.py} provides out-of-sample price projections. Unlike the evaluation pipeline (which uses a 90/10 split), this function trains on \textbf{100\% of available data} to maximise the information available for projection.
 
-\subsubsection{LLM Integration Architecture}
-The system connects to Ollama~\cite{ollama2024}, an open-source framework for running LLMs locally. The default model is Llama~2~\cite{touvron2023llama}, served via a REST API at \texttt{localhost:11434}. This architecture ensures:
-\begin{itemize}[noitemsep]
-    \item \textbf{Data Privacy}: No stock data is transmitted to external servers.
-    \item \textbf{Availability}: No API key dependencies or rate limits.
-    \item \textbf{Offline Operation}: Fully functional after initial model download.
-\end{itemize}
-
-\subsubsection{Prompt Engineering}
-The system constructs a structured prompt containing computed market indicators:
-
-\begin{itemize}[noitemsep]
-    \item \textbf{Price Metrics}: Current price, 30/60/90-day price changes, 30-day and 52-week ranges.
-    \item \textbf{Volatility Metrics}: 30-day and 60-day standard deviation, average daily volume.
-    \item \textbf{Trend Indicators}: 10-day trend direction, trend strength percentage.
-\end{itemize}
-
-The LLM is instructed to provide three analytical paragraphs covering: (1)~Market Momentum \& Trend Analysis, (2)~Risk Assessment \& Volatility, and (3)~Investment Recommendation with price targets and support/resistance levels. The temperature parameter is set to 0.7 to balance deterministic analysis with creative insight generation.
-
-% ============================================================================
-\section{Implementation}
-\label{sec:implementation}
-
-\subsection{Technology Stack}
-
-Table~\ref{tab:techstack} summarizes the core technologies and libraries used in the implementation.
-
-\begin{table}[!ht]
-    \centering
-    \caption{Technology Stack}
-    \label{tab:techstack}
-    \renewcommand{\arraystretch}{1.15}
-    \begin{tabular}{@{}lll@{}}
-        \toprule
-        \textbf{Category} & \textbf{Technology} & \textbf{Version} \\
-        \midrule
-        Web Framework   & Streamlit     & 1.28.1  \\
-        Data Processing & Pandas        & $\geq$2.2.0 \\
-        Numerical       & NumPy         & 1.26.4  \\
-        Time Series     & statsmodels   & 0.14.6  \\
-        Auto ARIMA      & pmdarima      & 2.1.1   \\
-        ML Metrics      & scikit-learn  & $\geq$1.4.0 \\
-        Visualization   & Matplotlib    & 3.10.8  \\
-        Statistical Viz & Seaborn       & 0.13.2  \\
-        Data API        & yfinance      & $\geq$0.2.32 \\
-        HTTP Client     & Requests      & $\geq$2.31.0 \\
-        Configuration   & python-dotenv & 1.0.0   \\
-        LLM Runtime     & Ollama        & External \\
-        LLM Model       & Llama 2       & 7B      \\
-        \bottomrule
-    \end{tabular}
-\end{table}
-
-\subsection{Application Structure}
-
-The codebase follows a modular design with separation of concerns:
-
-\begin{itemize}[noitemsep]
-    \item \texttt{app.py} --- Main application entry point containing page routing, data loading logic, sidebar navigation, API integration, and chart rendering.
-    \item \texttt{src/models.py} --- Model implementations (\texttt{train\_moving\_average}, \texttt{train\_auto\_arima}, \texttt{train\_sarima}).
-    \item \texttt{src/ui.py} --- UI styling functions (\texttt{apply\_custom\_styling}, \texttt{render\_main\_header}, \texttt{render\_stock\_info\_card}, \texttt{render\_footer}).
-    \item \texttt{data/} --- Auto-generated directory for storing downloaded and uploaded CSV files.
-\end{itemize}
-
-\subsection{Four-Page Dashboard Layout}
-
-The Streamlit application is organized into four functional pages, navigable via a sidebar radio button:
-
-\begin{enumerate}[noitemsep]
-    \item \textbf{Dashboard}: Displays current price, 30-day high/low, average volume, and an interactive price chart with high-low range shading.
-    \item \textbf{Analysis}: Performs seasonal decomposition (additive model) and displays ADF stationarity test results with interpretation.
-    \item \textbf{Model Comparison}: Trains selected models (MA, Auto ARIMA, SARIMA), displays RMSE/MAE metrics, and renders an overlay chart comparing forecasts against actual validation data.
-    \item \textbf{AI Insights}: Connects to Ollama, constructs an analytical prompt from computed indicators, and displays the AI-generated investment analysis report.
+\subsection{Workflow}
+\begin{enumerate}[nosep]
+    \item \textbf{Log-transform} the entire \texttt{Open} column: $y_i = \ln(x_i)$.
+    \item \textbf{Train} the selected model on all $N$ observations.
+    \item \textbf{Forecast} $d$ steps into the future (in log space).
+    \item \textbf{Back-transform} predictions: $\hat{x}_t = \exp(\hat{y}_t)$.
+    \item \textbf{Generate future dates} as business days (\texttt{freq='B'}) starting from the day after the last data point.
 \end{enumerate}
 
-\subsection{Session State Management}
-
-Streamlit's \texttt{st.session\_state} mechanism is used to persist selected stock data across page navigations:
-
-\begin{itemize}[noitemsep]
-    \item \texttt{selected\_stock}: Currently active ticker symbol.
-    \item \texttt{current\_data}: Loaded DataFrame held in memory.
-    \item \texttt{stock\_name}: Human-readable display name.
+\subsection{Model-Specific Behaviour}
+Each model type is handled differently:
+\begin{itemize}[nosep]
+    \item \textbf{Auto ARIMA:} re-runs the full \texttt{auto\_arima} search on all data, then calls \texttt{predict(n\_periods=d)}.
+    \item \textbf{SARIMA:} fits $(1,1,1)(1,1,1)_{12}$ on all data and uses \texttt{get\_forecast(steps=d)}.
+    \item \textbf{Historic Mean:} returns the mean of all log prices, repeated $d$ times. The back-transformed forecast is a flat line at the geometric mean price.
+    \item \textbf{Seasonal Na\"ive:} tiles the last 5 log prices cyclically using \texttt{np.tile} for $d$ steps.
+    \item \textbf{Moving Average (fallback):} returns the last known log price repeated $d$ times—a flat-line extrapolation.
 \end{itemize}
 
-The data loading function is decorated with \texttt{@st.cache\_data} to avoid redundant file I/O operations when switching between pages, and the Ollama connectivity check uses \texttt{@st.cache\_resource} for one-time evaluation.
-
-\subsection{UI Design}
-
-The user interface employs a premium glassmorphic design language with the following characteristics:
-
-\begin{itemize}[noitemsep]
-    \item \textbf{Typography}: Inter font family (Google Fonts) with weight variants 300--700.
-    \item \textbf{Color Palette}: Dark obsidian (\texttt{\#111827}) primary, gold (\texttt{\#d4af37}) accents, light gray (\texttt{\#fafbfc}) background.
-    \item \textbf{Card Design}: Glassmorphic cards with subtle shadows (\texttt{box-shadow: 0 4px 20px}), rounded corners (12px), and hover elevation effects.
-    \item \textbf{Interactive Elements}: Gradient buttons (145\textdegree{} linear gradient), smooth CSS transitions (0.3s ease), and color-coded metrics (green for gains, red for losses).
+\subsection{User Interface}
+On the Model Comparison page, a slider sets the \textbf{forecast horizon} (1--30 business days). Clicking \emph{Generate Future Projections} trains on 100\% of data using the best-performing model (lowest RMSE from the leaderboard) and renders a Plotly chart with:
+\begin{itemize}[nosep]
+    \item The last 90 days of actual history (solid line).
+    \item The forecast (dashed cyan line).
+    \item A shaded ``Forecast Zone'' rectangle.
+    \item Summary metrics: current price, target price, and predicted percentage change.
 \end{itemize}
 
-% ============================================================================
+% ═══════════════════════════════════════════════════════════════════════
+% 7. RESULTS AND EVALUATION
+% ═══════════════════════════════════════════════════════════════════════
 \section{Results and Evaluation}
 \label{sec:results}
 
-\subsection{Model Training Pipeline}
+\subsection{Evaluation Pipeline}
 
-Fig.~\ref{fig:eval_pipeline} illustrates the model evaluation pipeline from data preparation to best model selection.
+Fig.~\ref{fig:eval_pipeline} illustrates the model evaluation pipeline.
 
 \begin{figure}[!ht]
     \centering
@@ -575,186 +642,373 @@ Fig.~\ref{fig:eval_pipeline} illustrates the model evaluation pipeline from data
         \node[process, below=of start] (log) {Log Transform: $y = \ln(x)$};
         \node[process, below=of log] (split) {90/10 Train-Validation Split};
 
-        \node[process, below left=1cm and 0cm of split, fill=green!10, minimum width=2cm]
-            (m1) {MA Model};
-        \node[process, below=1cm of split, fill=green!10, minimum width=2cm]
-            (m2) {Auto ARIMA};
-        \node[process, below right=1cm and 0cm of split, fill=green!10, minimum width=2cm]
-            (m3) {SARIMA};
+        \node[process, below left=1cm and -0.5cm of split, fill=purple!10, minimum width=1.6cm]
+            (m0) {Hist.\ Mean};
+        \node[process, right=0.2cm of m0, fill=yellow!15, minimum width=1.6cm]
+            (m1) {Seas.\ Na\"ive};
+        \node[process, right=0.2cm of m1, fill=red!10, minimum width=1.6cm]
+            (m2) {Moving Avg};
+        \node[process, right=0.2cm of m2, fill=tncyan!15, minimum width=1.6cm]
+            (m3) {Auto ARIMA};
+        \node[process, right=0.2cm of m3, fill=blue!10, minimum width=1.6cm]
+            (m4) {SARIMA};
 
-        \node[process, below=1cm of m2, minimum width=4cm] (eval) {Compute RMSE \& MAE};
+        \node[process, below=1.2cm of m2, minimum width=4cm] (eval) {Compute RMSE \& MAE};
         \node[decision, below=0.8cm of eval] (compare) {Compare Metrics};
         \node[startstop, below=0.8cm of compare, fill=green!15] (best) {Best Model Selected};
 
         \draw[arrow] (start) -- (log);
         \draw[arrow] (log) -- (split);
+        \draw[arrow] (split) -- (m0);
         \draw[arrow] (split) -- (m1);
         \draw[arrow] (split) -- (m2);
         \draw[arrow] (split) -- (m3);
+        \draw[arrow] (split) -- (m4);
+        \draw[arrow] (m0) -- (eval);
         \draw[arrow] (m1) -- (eval);
         \draw[arrow] (m2) -- (eval);
         \draw[arrow] (m3) -- (eval);
+        \draw[arrow] (m4) -- (eval);
         \draw[arrow] (eval) -- (compare);
         \draw[arrow] (compare) -- (best);
     \end{tikzpicture}
-    \caption{Model training and evaluation pipeline. Raw data is log-transformed and split into training (90\%) and validation (10\%) sets. Three models are trained independently, evaluated via RMSE and MAE, and compared to select the best performer.}
+    \caption{Model evaluation pipeline. Raw data is log-transformed and split into training (90\%) and validation (10\%) sets. Five models are trained independently, evaluated via RMSE and MAE, and ranked to select the best performer.}
     \label{fig:eval_pipeline}
 \end{figure}
 
-\subsection{Evaluation Framework}
-
-The evaluation follows a consistent protocol across all three models:
-
-\begin{enumerate}[noitemsep]
+\subsection{Evaluation Protocol}
+\begin{enumerate}[nosep]
     \item The \texttt{Open} price column is extracted and log-transformed per Eq.~\ref{eq:log_transform}.
     \item The series is split into training ($\sim$90\%) and validation ($\sim$10\%) sets.
     \item Each model is trained exclusively on the training set.
     \item Predictions are generated for the validation period.
-    \item RMSE (Eq.~\ref{eq:rmse}) and MAE (Eq.~\ref{eq:mae}) are computed against actual validation values.
-    \item The model with the lowest RMSE is selected as the best performer.
+    \item RMSE (Eq.~\ref{eq:rmse}) and MAE (Eq.~\ref{eq:mae}) are computed against actual validation values (in log space).
+    \item The model with the lowest RMSE is selected as the best performer and highlighted with a success badge.
 \end{enumerate}
 
-\subsection{Model Comparison}
+\subsection{Leaderboard}
+The Model Comparison page displays a ranked DataFrame with model names and RMSE (log scale). The best model is announced with a Streamlit success badge and is used by default for the future-forecast engine.
 
-Table~\ref{tab:model_comparison} summarizes the characteristics and trade-offs of the three implemented models.
+\subsection{Forecast Comparison Chart}
+A Plotly interactive chart overlays all five model predictions (back-transformed to actual dollar prices via $\exp(\cdot)$) on top of the actual validation-period prices. Each model is rendered as a dashed line in a distinct Tokyo Night colour (Table~\ref{tab:model_colours}).
 
-\begin{table}[!ht]
+\begin{table}[H]
     \centering
-    \caption{Comparison of Forecasting Models}
-    \label{tab:model_comparison}
-    \renewcommand{\arraystretch}{1.2}
-    \begin{tabular}{@{}p{1.8cm}p{1.8cm}p{1.5cm}p{1.8cm}@{}}
+    \caption{Model colour assignments in the forecast comparison chart}
+    \label{tab:model_colours}
+    \begin{tabular}{@{}lll@{}}
         \toprule
-        \textbf{Property} & \textbf{Moving Avg} & \textbf{ARIMA} & \textbf{SARIMA} \\
+        \textbf{Model} & \textbf{Colour} & \textbf{Hex Code} \\
         \midrule
-        Complexity  & Low       & Medium    & High \\
-        Parameters  & None      & Auto (AIC)& Fixed \\
-        Seasonality & No        & No        & Yes ($s{=}12$) \\
-        Training    & $O(m)$    & Iterative & MLE \\
-        Best For    & Baseline  & Trend     & Seasonal \\
-        Stationarity & Not req. & Required  & Required \\
+        Historic Mean    & Purple  & \texttt{\#bb9af7} \\
+        Seasonal Na\"ive  & Yellow  & \texttt{\#e0af68} \\
+        Moving Average   & Red     & \texttt{\#f7768e} \\
+        Auto ARIMA       & Cyan    & \texttt{\#73daca} \\
+        SARIMA           & Blue    & \texttt{\#7aa2f7} \\
         \bottomrule
     \end{tabular}
 \end{table}
 
-\subsection{Visualization}
-
-The system renders an overlay comparison chart where:
-\begin{itemize}[noitemsep]
-    \item \textbf{Gray line}: Training data (historical log-prices)
-    \item \textbf{Black line}: Actual validation data (ground truth)
-    \item \textbf{Colored dashed lines}: Model forecasts (Red = MA, Teal = ARIMA, Blue = SARIMA)
-\end{itemize}
-
-This visual comparison allows immediate qualitative assessment of model fit, trend-following behavior, and prediction lag.
-
-% ============================================================================
-\section{System Features}
-\label{sec:features}
-
-\subsection{Multi-Source Data Ingestion}
-The system supports three independent data ingestion pathways, accessible via sidebar tabs:
-\begin{enumerate}[noitemsep]
-    \item \textbf{Select}: Choose from previously downloaded stocks via a categorized dropdown with exchange badges (e.g., flags for US, India, UK, Japan).
-    \item \textbf{Upload}: Drag-and-drop CSV upload with automatic validation, storage, and schema checking.
-    \item \textbf{Fetch API}: Real-time data retrieval via ticker symbol input, date range selection, and one-click download with automatic persistence.
+\subsection{Expected Model Behaviour}
+While absolute performance varies by stock and time range, the following ranking is typical for stocks with moderate trend and low seasonality:
+\begin{enumerate}[nosep]
+    \item \textbf{Auto ARIMA} --- usually achieves the lowest RMSE because it adapts $(p,d,q)$ to each series.
+    \item \textbf{SARIMA} --- competitive when seasonal patterns are present; may overfit with fixed $(1,1,1)(1,1,1)_{12}$ on non-seasonal data.
+    \item \textbf{Moving Average} --- smooth predictions that lag behind the actual series; moderate RMSE.
+    \item \textbf{Seasonal Na\"ive} --- effective for strongly periodic data; degrades when the series has a trend.
+    \item \textbf{Historic Mean} --- always the worst, as expected for a constant predictor.
 \end{enumerate}
 
-\subsection{Global Exchange Support}
-The system categorizes stocks by region (US, India, Other) and provides visual exchange identification through emoji badges and exchange tags in the dropdown. Ticker suffix detection (\texttt{.NS}, \texttt{.BO}, \texttt{.L}, \texttt{.TO}, \texttt{.T}, \texttt{.HK}, \texttt{.SI}, \texttt{.AX}) enables automatic exchange recognition.
+\subsection{Model Characteristics Summary}
 
-\subsection{Error Handling}
-The system implements comprehensive error handling:
-\begin{itemize}[noitemsep]
-    \item Invalid ticker detection with user-friendly error messages.
-    \item Connection timeout handling (5s for Ollama health check, 300s for generation).
-    \item Graceful degradation when Ollama is unavailable (setup guide displayed).
-    \item Data validation for corrupted or malformed CSV files.
-    \item Warning suppression (\texttt{warnings.filterwarnings('ignore')}) for convergence warnings during model fitting.
+\begin{table}[H]
+    \centering
+    \caption{Comparison of all five forecasting models}
+    \label{tab:model_comparison}
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{@{}lcccc@{}}
+        \toprule
+        \textbf{Model} & \textbf{Trend} & \textbf{Season.} & \textbf{Auto-tune} & \textbf{Speed} \\
+        \midrule
+        Historic Mean    & \texttimes & \texttimes & N/A & Instant \\
+        Seasonal Na\"ive  & \texttimes & \checkmark & N/A & Instant \\
+        Moving Average   & Partial    & \texttimes & No  & Fast \\
+        Auto ARIMA       & \checkmark & \texttimes & Yes & Slow \\
+        SARIMA           & \checkmark & \checkmark & No  & Medium \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+% ═══════════════════════════════════════════════════════════════════════
+% 8. IMPLEMENTATION
+% ═══════════════════════════════════════════════════════════════════════
+\section{Implementation Details}
+\label{sec:implementation}
+
+\subsection{Technology Stack}
+
+Table~\ref{tab:techstack} summarises the core dependencies, as specified in \texttt{requirements.txt}.
+
+\begin{table}[!ht]
+    \centering
+    \caption{Technology Stack}
+    \label{tab:techstack}
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{@{}llp{3.8cm}@{}}
+        \toprule
+        \textbf{Library} & \textbf{Version} & \textbf{Role} \\
+        \midrule
+        \texttt{streamlit}           & 1.28.1       & Web framework / dashboard \\
+        \texttt{pandas}              & $\geq$2.2.0  & Data manipulation \\
+        \texttt{numpy}               & 1.26.4       & Numerical computation \\
+        \texttt{statsmodels}         & 0.14.6       & SARIMAX implementation \\
+        \texttt{pmdarima}            & 2.1.1        & Auto ARIMA search \\
+        \texttt{scikit-learn}        & $\geq$1.4.0  & Metrics (MSE, MAE) \\
+        \texttt{yfinance}            & $\geq$0.2.32 & Yahoo Finance data API \\
+        \texttt{google-generativeai} & $\geq$0.3.0  & Google Gemini SDK \\
+        \texttt{plotly}              & (bundled)     & Interactive charts \\
+        \texttt{matplotlib}          & 3.10.8       & Decomposition plots \\
+        \texttt{seaborn}             & 0.13.2       & Statistical visualisation \\
+        \texttt{python-dotenv}       & 1.0.0        & Environment variables \\
+        \texttt{requests}            & $\geq$2.31.0 & HTTP client \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Project Structure}
+
+\begin{verbatim}
+TimeSeries-Project/
+|-- app.py              # Main Streamlit application
+|-- requirements.txt    # Python dependencies
+|-- run_app.bat         # Windows launch script
+|-- .env                # API keys (git-ignored)
+|-- data/               # Cached CSV files
+|-- src/
+|   |-- __init__.py     # Package marker
+|   |-- models.py       # 5 model functions +
+|   |                   #   generate_future_forecast()
+|   |-- ui.py           # Tokyo Night theme +
+|                       #   rendering functions
+|-- docs/
+    |-- API_FETCHING_GUIDE.md
+    |-- FEATURES_OVERVIEW.md
+    |-- STOCK_SELECTION_GUIDE.md
+    |-- STREAMLIT_GUIDE.md
+    |-- TICKER_QUICK_REFERENCE.md
+\end{verbatim}
+
+\subsection{Application Structure}
+
+\begin{itemize}[nosep]
+    \item \texttt{app.py} --- Main entry point containing page routing, data loading logic (\texttt{load\_data()}), sidebar navigation (three tabs: Select, Upload, Fetch API), API integration (Gemini), and Plotly chart rendering.
+    \item \texttt{src/models.py} --- Five model training functions (\texttt{train\_historic\_mean}, \texttt{train\_seasonal\_naive}, \texttt{train\_moving\_average}, \texttt{train\_auto\_arima}, \texttt{train\_sarima}) plus \texttt{generate\_future\_forecast()}.
+    \item \texttt{src/ui.py} --- UI styling: \texttt{apply\_custom\_styling()}, \texttt{render\_main\_header()}, \texttt{render\_sidebar\_header()}, \texttt{render\_stock\_info\_card()}, \texttt{render\_footer()}.
+    \item \texttt{data/} --- Auto-generated directory for downloaded and uploaded CSV files.
 \end{itemize}
 
-% ============================================================================
+\subsection{Session State Management}
+Streamlit's \texttt{st.session\_state} persists data across page navigations:
+\begin{itemize}[nosep]
+    \item \texttt{selected\_stock} --- currently active ticker symbol.
+    \item \texttt{current\_data} --- loaded DataFrame held in memory.
+    \item \texttt{stock\_name} --- human-readable display name.
+\end{itemize}
+The \texttt{load\_data()} function is decorated with \texttt{@st.cache\_data} to avoid redundant I/O, and the Gemini connectivity check uses \texttt{@st.cache\_resource} for one-time evaluation.
+
+% ── 8.5 UI Design ─────────────────────────────────────────────────────
+\subsection{User Interface Design}
+\label{sec:ui}
+
+\subsubsection{Tokyo Night Theme}
+The entire UI is styled using the \emph{Tokyo Night} colour palette, implemented in \texttt{src/ui.py} via injected CSS (\texttt{st.markdown()} with \texttt{unsafe\_allow\_html=True}). Table~\ref{tab:tncolours} lists the palette constants.
+
+\begin{table}[H]
+    \centering
+    \caption{Tokyo Night palette constants (\texttt{src/ui.py})}
+    \label{tab:tncolours}
+    \renewcommand{\arraystretch}{1.1}
+    \begin{tabular}{@{}lll@{}}
+        \toprule
+        \textbf{Variable} & \textbf{Hex Code} & \textbf{Role} \\
+        \midrule
+        \texttt{TN\_BG}       & \texttt{\#1a1b2e} & App background \\
+        \texttt{TN\_BG\_DARK}  & \texttt{\#13141f} & Sidebar background \\
+        \texttt{TN\_BG\_CARD}  & \texttt{\#1e2139} & Card background \\
+        \texttt{TN\_BG\_HL}    & \texttt{\#292e42} & Highlight background \\
+        \texttt{TN\_FG}       & \texttt{\#c0caf5} & Primary text \\
+        \texttt{TN\_FG\_DIM}   & \texttt{\#a9b1d6} & Secondary text \\
+        \texttt{TN\_COMMENT}  & \texttt{\#565f89} & Muted labels \\
+        \texttt{TN\_BLUE}     & \texttt{\#7aa2f7} & Accent / links \\
+        \texttt{TN\_CYAN}     & \texttt{\#73daca} & Metric values \\
+        \texttt{TN\_PURPLE}   & \texttt{\#bb9af7} & Button gradient end \\
+        \texttt{TN\_GREEN}    & \texttt{\#9ece6a} & Positive indicators \\
+        \texttt{TN\_ORANGE}   & \texttt{\#ff9e64} & Warnings \\
+        \texttt{TN\_RED}      & \texttt{\#f7768e} & Negative indicators \\
+        \texttt{TN\_YELLOW}   & \texttt{\#e0af68} & Highlights \\
+        \texttt{TN\_BORDER}   & \texttt{\#2a2b3d} & Borders \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Key design decisions:
+\begin{itemize}[nosep]
+    \item \textbf{Typography:} Inter (body) and JetBrains Mono (metrics/code), loaded via Google Fonts.
+    \item \textbf{Buttons:} Linear gradient from \texttt{TN\_BLUE} to \texttt{TN\_PURPLE} at 135\textdegree{}.
+    \item \textbf{Cards:} Background \texttt{TN\_BG\_CARD}, 12px border-radius, 1px border, hover elevation with blue box-shadow.
+    \item \textbf{Metrics:} JetBrains Mono at 28px, coloured in \texttt{TN\_CYAN}.
+    \item \textbf{Header:} ``Stock\texttt{Cast}'' with the ``Cast'' portion in \texttt{TN\_BLUE}, followed by a three-colour gradient divider (Blue $\to$ Purple $\to$ Cyan).
+\end{itemize}
+
+\subsubsection{Four-Page Dashboard}
+
+\paragraph{Page 1: Dashboard.}
+Displays four KPI metric cards (current price, 30-day high, 30-day low, average volume) and an interactive Plotly line chart of the stock's full history. A shaded High--Low band is rendered behind the Open price line.
+
+\paragraph{Page 2: Analysis.}
+Two-column layout:
+\begin{itemize}[nosep]
+    \item \textbf{Left:} Seasonal decomposition chart (trend, seasonal, residual) via Matplotlib's \texttt{seasonal\_decompose}.
+    \item \textbf{Right:} ADF stationarity test results as a DataFrame (test statistic, $p$-value, lags used, observations, critical values at 1\%, 5\%, 10\%). A coloured interpretation badge indicates stationary or non-stationary.
+\end{itemize}
+
+\paragraph{Page 3: AI Insights.}
+Connects to the Google Gemini API to generate a structured investment-analysis report. The page computes data summaries (30/60/90-day changes, volatility, trend direction/strength) and embeds them in a detailed prompt. The response is displayed in a styled card. See Section~\ref{sec:ai}.
+
+\paragraph{Page 4: Model Comparison.}
+The core analytical page:
+\begin{enumerate}[nosep]
+    \item Displays train/validation sample counts.
+    \item Trains all five models sequentially with spinner feedback.
+    \item Shows per-model RMSE and MAE metric cards.
+    \item Renders the forecast comparison chart (all five models overlaid on actual validation prices).
+    \item Announces the best model with a success badge.
+    \item Displays the ranked leaderboard DataFrame.
+    \item Provides the future-forecast slider (1--30 days) and projection chart.
+\end{enumerate}
+
+\subsubsection{Sidebar}
+Three tabs:
+\begin{itemize}[nosep]
+    \item \textbf{Select} --- dropdown of cached stocks, grouped by exchange with country flag emojis (e.g.\ \textsf{US AAPL (NASDAQ)}, \textsf{IN TATASTEEL.NS (NSE)}).
+    \item \textbf{Upload} --- CSV file uploader with format requirements.
+    \item \textbf{Fetch API} --- ticker input, date range selectors, and a fetch button.
+\end{itemize}
+Below the tabs, a styled radio selector navigates between the four pages.
+
+% ═══════════════════════════════════════════════════════════════════════
+% 9. GOOGLE GEMINI INTEGRATION
+% ═══════════════════════════════════════════════════════════════════════
+\section{Google Gemini Integration}
+\label{sec:ai}
+
+\subsection{Architecture}
+The integration uses the \texttt{google-generativeai} Python SDK. At startup, the application validates the API key stored in the \texttt{.env} file via \texttt{python-dotenv}. The validation function \texttt{check\_gemini\_api()} is cached with \texttt{@st.cache\_resource} to avoid repeated network calls.
+
+\subsection{Model Selection}
+The application enumerates available Gemini models that support content generation (the \texttt{generateContent} method) and prefers \texttt{gemini-pro}. If \texttt{gemini-pro} is unavailable, the first compatible model is selected automatically.
+
+\subsection{Prompt Engineering}
+The prompt is constructed dynamically from computed statistics:
+\begin{itemize}[nosep]
+    \item Current price, 30/60/90-day percentage changes.
+    \item 30-day and 52-week high/low ranges.
+    \item 30-day and 60-day volatility (standard deviation of Open prices).
+    \item 10-day trend direction and strength percentage.
+    \item Average daily volume (30-day window).
+\end{itemize}
+The prompt requests three structured paragraphs (150--200 words each):
+\begin{enumerate}[nosep]
+    \item \textbf{Market Momentum \& Trend Analysis} --- trend strength, position relative to highs/lows, sustainability.
+    \item \textbf{Risk Assessment \& Volatility} --- volatility interpretation, range implications, volume commentary.
+    \item \textbf{Investment Recommendation} --- BUY/HOLD/SELL verdict, price targets, support/resistance levels, risk management.
+\end{enumerate}
+
+\subsection{Error Handling}
+If the API key is missing or invalid, the AI Insights page degrades gracefully by displaying a step-by-step setup guide. HTTP errors and timeouts are caught and presented with actionable debugging advice. All other pages (Dashboard, Analysis, Model Comparison) function independently of Gemini.
+
+% ═══════════════════════════════════════════════════════════════════════
+% 10. CONCLUSION AND FUTURE WORK
+% ═══════════════════════════════════════════════════════════════════════
 \section{Conclusion and Future Work}
 \label{sec:conclusion}
 
-\subsection{Summary}
-This paper presented Lumina AI, a comprehensive stock price prediction system that integrates classical time series forecasting with modern AI-powered market analysis. The system implements three forecasting models---Moving Average, Auto ARIMA, and SARIMA---evaluated using RMSE and MAE on a 90/10 train-validation split over log-transformed price data. A multi-source data pipeline supports 60+ ticker symbols across 9+ global exchanges, and a locally-hosted Llama~2 model provides AI-generated investment insights. The entire system is deployed as an interactive four-page Streamlit dashboard with a premium glassmorphic UI.
+StockCast AI provides students with a complete, working platform for exploring time-series forecasting in the financial domain. By bundling five models of increasing complexity---from the trivial Historic Mean to the seasonal SARIMA---the application lets learners observe how additional model complexity translates (or fails to translate) into improved accuracy. The Google Gemini integration adds a modern generative-AI dimension, demonstrating how LLMs can complement quantitative analysis with narrative interpretation.
 
-\subsection{Limitations}
-\begin{itemize}[noitemsep]
-    \item \textbf{Fixed SARIMA Parameters}: The SARIMA model uses fixed $(1,1,1)(1,1,1)_{12}$ parameters rather than automatic tuning, which may not be optimal for all stocks.
-    \item \textbf{Seasonal Period}: The hardcoded seasonal period $s=12$ assumes monthly seasonality, which may not hold for all financial instruments.
-    \item \textbf{Log Transformation}: The assumption that log-transformation adequately stabilizes variance may not hold for highly volatile or low-priced stocks.
-    \item \textbf{Ollama Dependency}: AI insights require a locally running Ollama instance, limiting accessibility on resource-constrained machines.
-    \item \textbf{Single Feature}: Models use only the \texttt{Open} price for prediction, ignoring multivariate information from volume, high/low range, and external factors.
+\subsection{Known Limitations}
+\begin{itemize}[nosep]
+    \item \textbf{Fixed SARIMA order.} The $(1,1,1)(1,1,1)_{12}$ configuration is not optimised per dataset. A grid search or AIC-based selection would improve results.
+    \item \textbf{Single feature.} Only the \texttt{Open} price is modelled. Incorporating volume, sentiment, or macro-economic indicators could improve accuracy.
+    \item \textbf{No confidence intervals.} Predictions are point estimates; prediction intervals would convey forecast uncertainty.
+    \item \textbf{Gemini dependency.} The AI Insights page requires a valid API key and internet connectivity.
+    \item \textbf{No cross-validation.} The single 90/10 split does not account for variance across different split points.
 \end{itemize}
 
-\subsection{Future Directions}
-\begin{enumerate}[noitemsep]
-    \item \textbf{Deep Learning Models}: Integration of LSTM, GRU, and Transformer-based architectures for capturing non-linear temporal dependencies.
-    \item \textbf{Automated SARIMA Tuning}: Extending \texttt{auto\_arima} with seasonal search to automatically discover optimal seasonal parameters.
-    \item \textbf{Multivariate Forecasting}: Incorporating volume, market indices, and macroeconomic indicators as exogenous variables in SARIMAX models.
-    \item \textbf{Real-Time Streaming}: Integration with WebSocket-based market data feeds for live prediction updates.
-    \item \textbf{Portfolio Optimization}: Extending the system to multi-asset portfolio management with Markowitz mean-variance optimization.
-    \item \textbf{Sentiment Analysis}: Augmenting LLM insights with real-time news sentiment and social media indicators.
-    \item \textbf{Cloud Deployment}: Containerization with Docker and deployment on cloud platforms (AWS, GCP) for broader accessibility.
+\subsection{Future Work}
+\begin{enumerate}[nosep]
+    \item \textbf{Deep-learning models.} Add LSTM, GRU, or Transformer-based forecasters and compare them with classical baselines.
+    \item \textbf{Automated SARIMA tuning.} Replace fixed seasonal parameters with grid search or Bayesian optimisation.
+    \item \textbf{Prediction intervals.} Display confidence bands around point forecasts using bootstrap or model-native intervals.
+    \item \textbf{Multi-variate modelling.} Incorporate exogenous variables (volume, VIX, sector ETFs) via SARIMAX regressors.
+    \item \textbf{Time-series cross-validation.} Implement expanding or sliding-window CV for more robust error estimates.
+    \item \textbf{Real-time streaming.} Replace batch CSV loading with WebSocket-based live price feeds.
+    \item \textbf{Portfolio view.} Allow users to forecast and compare multiple stocks simultaneously.
 \end{enumerate}
 
-% ============================================================================
-% Bibliography
-% ============================================================================
-\begin{thebibliography}{99}
+% ═══════════════════════════════════════════════════════════════════════
+\section*{Acknowledgements}
+The authors thank the open-source communities behind Streamlit, statsmodels, pmdarima, Plotly, and the Google Gemini team for providing the tools that made this project possible.
+
+% ═══════════════════════════════════════════════════════════════════════
+% REFERENCES
+% ═══════════════════════════════════════════════════════════════════════
+\begin{thebibliography}{9}
 
 \bibitem{box2015time}
 G.~E.~P. Box, G.~M. Jenkins, G.~C. Reinsel, and G.~M. Ljung,
-\textit{Time Series Analysis: Forecasting and Control}, 5th~ed.
+\emph{Time Series Analysis: Forecasting and Control}, 5th~ed.\
 Hoboken, NJ, USA: Wiley, 2015.
 
 \bibitem{boxjenkins1970}
 G.~E.~P. Box and G.~M. Jenkins,
-\textit{Time Series Analysis: Forecasting and Control}.
+\emph{Time Series Analysis: Forecasting and Control}.
 San Francisco, CA, USA: Holden-Day, 1970.
 
 \bibitem{hyndman2018forecasting}
-R.~J. Hyndman and G. Athanasopoulos,
-\textit{Forecasting: Principles and Practice}, 2nd~ed.
-Melbourne, Australia: OTexts, 2018.
-[Online]. Available: \url{https://otexts.com/fpp2/}
+R.~J. Hyndman and G.~Athanasopoulos,
+\emph{Forecasting: Principles and Practice}, 3rd~ed.\
+Melbourne, Australia: OTexts, 2021.
+[Online]. Available: \url{https://otexts.com/fpp3/}
 
 \bibitem{dickey1979distribution}
 D.~A. Dickey and W.~A. Fuller,
 ``Distribution of the estimators for autoregressive time series with a unit root,''
-\textit{Journal of the American Statistical Association}, vol.~74, no.~366, pp.~427--431, 1979.
+\emph{J.~Amer.~Statist.~Assoc.}, vol.~74, no.~366, pp.~427--431, 1979.
 
 \bibitem{pmdarima2020}
-T.~G. Smith \textit{et~al.},
-``pmdarima: ARIMA estimators for Python,'' 2020.
+T.~G. Smith \emph{et~al.},
+``pmdarima: ARIMA estimators for Python,'' 2017--2024.
 [Online]. Available: \url{https://alkaline-ml.com/pmdarima/}
+
+\bibitem{gemini2024}
+Google DeepMind,
+``Gemini: A family of highly capable multimodal models,''
+\emph{arXiv preprint arXiv:2312.11805}, 2024.
 
 \bibitem{statsmodels2010}
 S.~Seabold and J.~Perktold,
-``Statsmodels: Econometric and statistical modeling with Python,''
-in \textit{Proc. 9th Python Sci. Conf.}, 2010, pp.~92--96.
+``statsmodels: Econometric and statistical modeling with Python,''
+in \emph{Proc.\ 9th Python in Science Conf.}, 2010, pp.~92--96.
 
 \bibitem{yfinance2023}
 R.~Aroussi,
-``yfinance: Download market data from Yahoo! Finance API,'' 2023.
-[Online]. Available: \url{https://pypi.org/project/yfinance/}
+``yfinance: Download market data from Yahoo! Finance API,'' 2019--2024.
+[Online]. Available: \url{https://github.com/ranaroussi/yfinance}
 
-\bibitem{wu2023bloomberggpt}
-S.~Wu \textit{et~al.},
-``BloombergGPT: A large language model for finance,''
-\textit{arXiv preprint arXiv:2303.17564}, 2023.
-
-\bibitem{touvron2023llama}
-H.~Touvron \textit{et~al.},
-``Llama 2: Open foundation and fine-tuned chat models,''
-\textit{arXiv preprint arXiv:2307.09288}, 2023.
-
-\bibitem{ollama2024}
-Ollama,
-``Ollama: Run large language models locally,'' 2024.
-[Online]. Available: \url{https://ollama.ai}
+\bibitem{streamlit2024}
+Streamlit Inc.,
+``Streamlit --- The fastest way to build data apps,'' 2019--2024.
+[Online]. Available: \url{https://streamlit.io/}
 
 \end{thebibliography}
 
