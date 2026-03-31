@@ -19,7 +19,8 @@ import google.generativeai as genai
 import plotly.graph_objects as go
 from datetime import datetime, timedelta
 from src.ui import apply_custom_styling, render_main_header, render_sidebar_header, render_footer, render_stock_info_card
-from src.models import train_moving_average, train_auto_arima, train_sarima, generate_future_forecast
+from src.models import (train_moving_average, train_auto_arima, train_sarima,
+                        train_historic_mean, train_seasonal_naive, generate_future_forecast)
 
 warnings.filterwarnings('ignore')
 
@@ -28,10 +29,10 @@ load_dotenv()
 
 # Configure Streamlit page
 st.set_page_config(
-    page_title="Stock Price Prediction AI", 
+    page_title="StockCast AI", 
     layout="wide", 
     initial_sidebar_state="expanded",
-    menu_items={"About": "Stock Price Prediction using ARIMA, SARIMA & AI"}
+    menu_items={"About": "StockCast – Stock Price Prediction using ARIMA, SARIMA, Historic Mean & Seasonal Naive"}
 )
 
 # Initialize Gemini API Check
@@ -126,7 +127,7 @@ with tab1:
         formatted_stocks = [get_stock_display(s) for s in available_stocks]
         
         # Unified dropdown with formatted display
-        st.markdown("<div style='font-weight: 600; color: #1f2937; margin-bottom: 8px;'>📌 Select Stock</div>", 
+        st.markdown("<div style='font-weight: 600; color: #c0caf5; margin-bottom: 8px;'>📌 Select Stock</div>", 
                     unsafe_allow_html=True)
         selected_formatted = st.selectbox(
             "Choose from available stocks",
@@ -231,7 +232,7 @@ with tab3:
     </div>
     """, unsafe_allow_html=True)
     
-    st.markdown("<div style='font-weight: 600; color: #1f2937; margin-bottom: 8px;'>🔍 Ticker Symbol</div>", 
+    st.markdown("<div style='font-weight: 600; color: #c0caf5; margin-bottom: 8px;'>🔍 Ticker Symbol</div>", 
                 unsafe_allow_html=True)
     ticker_input = st.text_input(
         "Enter ticker symbol",
@@ -240,7 +241,7 @@ with tab3:
         label_visibility="collapsed"
     )
     
-    st.markdown("<div style='font-weight: 600; color: #1f2937; margin-bottom: 8px; margin-top: 12px;'>📅 Date Range</div>", 
+    st.markdown("<div style='font-weight: 600; color: #c0caf5; margin-bottom: 8px; margin-top: 12px;'>📅 Date Range</div>", 
                 unsafe_allow_html=True)
     col1, col2 = st.columns(2)
     with col1:
@@ -416,13 +417,13 @@ if page == "📊 Dashboard":
     col1, col2, col3, col4 = st.columns(4)
     
     with col1:
-        st.metric("Current Price", f"₹{current_price:.2f}", f"{price_change:+.2f}%")
+        st.metric("Current Price", f"${current_price:.2f}", f"{price_change:+.2f}%")
     
     with col2:
-        st.metric("30-Day High", f"₹{data['High'].iloc[-30:].max():.2f}")
+        st.metric("30-Day High", f"${data['High'].iloc[-30:].max():.2f}")
     
     with col3:
-        st.metric("30-Day Low", f"₹{data['Low'].iloc[-30:].min():.2f}")
+        st.metric("30-Day Low", f"${data['Low'].iloc[-30:].min():.2f}")
     
     with col4:
         avg_vol = data['Volume'].iloc[-30:].mean() if 'Volume' in data.columns else 0
@@ -430,19 +431,36 @@ if page == "📊 Dashboard":
     
     st.markdown("---")
     
-    # Plot stock price
+    # Plot stock price using Plotly (Tokyo Night colours)
     try:
-        fig, ax = plt.subplots(figsize=(14, 6))
-        ax.plot(data.index, data['Open'], linewidth=2.5, color='#667eea', label='Open Price', alpha=0.8)
+        fig_dash = go.Figure()
+        fig_dash.add_trace(go.Scatter(
+            x=data.index, y=data['Open'],
+            mode='lines', name='Open Price',
+            line=dict(color='#7aa2f7', width=2.5),
+            hovertemplate='Date: %{x}<br>Price: $%{y:.2f}<extra></extra>'
+        ))
         if 'High' in data.columns and 'Low' in data.columns:
-            ax.fill_between(data.index, data['Low'], data['High'], alpha=0.15, color='#667eea', label='High-Low Range')
-        ax.set_title('Historical Stock Price - TATA Global', fontsize=16, fontweight='bold', pad=20)
-        ax.set_xlabel('Date', fontsize=12)
-        ax.set_ylabel('Price (₹)', fontsize=12)
-        ax.legend(loc='best', fontsize=10)
-        ax.grid(alpha=0.3, linestyle='--')
-        plt.tight_layout()
-        st.pyplot(fig)
+            fig_dash.add_trace(go.Scatter(
+                x=list(data.index) + list(data.index[::-1]),
+                y=list(data['High']) + list(data['Low'][::-1]),
+                fill='toself', fillcolor='rgba(122,162,247,0.08)',
+                line=dict(color='rgba(0,0,0,0)'),
+                name='High-Low Range',
+                hoverinfo='skip'
+            ))
+        fig_dash.update_layout(
+            title=dict(text=f'{selected_stock} — Historical Price', font=dict(color='#c0caf5', size=16)),
+            xaxis_title='Date', yaxis_title='Price ($)',
+            template='plotly_dark',
+            paper_bgcolor='#1e2139', plot_bgcolor='#1a1b2e',
+            font=dict(color='#a9b1d6'),
+            xaxis=dict(gridcolor='#292e42', showgrid=True),
+            yaxis=dict(gridcolor='#292e42', showgrid=True),
+            hovermode='x unified',
+            legend=dict(bgcolor='#1e2139', bordercolor='#292e42')
+        )
+        st.plotly_chart(fig_dash, use_container_width=True)
     except Exception as e:
         st.error(f"Error plotting chart: {e}")
 
@@ -566,13 +584,13 @@ elif page == "🤖 AI Insights":
                     with st.expander("📈 Analysis Data Summary"):
                         col1, col2 = st.columns(2)
                         with col1:
-                            st.metric("Current Price", f"₹{current_price:.2f}")
-                            st.metric("30-Day High", f"₹{max_30:.2f}")
-                            st.metric("52-Week High", f"₹{max_all_time:.2f}")
+                            st.metric("Current Price", f"${current_price:.2f}")
+                            st.metric("30-Day High", f"${max_30:.2f}")
+                            st.metric("52-Week High", f"${max_all_time:.2f}")
                         with col2:
                             st.metric("10-Day Trend", f"{trend} {trend_strength:.2f}%")
-                            st.metric("30-Day Low", f"₹{min_30:.2f}")
-                            st.metric("52-Week Low", f"₹{min_all_time:.2f}")
+                            st.metric("30-Day Low", f"${min_30:.2f}")
+                            st.metric("52-Week Low", f"${min_all_time:.2f}")
                         
                         st.write("**Period Performance:**")
                         st.write(f"- 30-Day Change: {price_change_30:+.2f}%")
@@ -580,25 +598,25 @@ elif page == "🤖 AI Insights":
                         st.write(f"- 90-Day Change: {price_change_90:+.2f}%")
                         
                         st.write("**Volatility Metrics:**")
-                        st.write(f"- 30-Day Volatility: ₹{volatility_30:.2f}")
-                        st.write(f"- 60-Day Volatility: ₹{volatility_60:.2f}")
+                        st.write(f"- 30-Day Volatility: ${volatility_30:.2f}")
+                        st.write(f"- 60-Day Volatility: ${volatility_60:.2f}")
                         st.write(f"- Avg Daily Volume (30d): {avg_volume/1e6:.2f}M shares")
                     
                     prompt = f"""Provide a DETAILED investment analysis for {selected_stock} stock with the following structure:
 
 **STOCK DATA:**
-Current Price: ₹{current_price:.2f}
+Current Price: ${current_price:.2f}
 30-Day Change: {price_change_30:+.2f}%
 60-Day Change: {price_change_60:+.2f}%
 90-Day Change: {price_change_90:+.2f}%
 Current Trend: {trend} (Strength: {trend_strength:.2f}%)
 
-30-Day Range: ₹{min_30:.2f} - ₹{max_30:.2f}
-52-Week Range: ₹{min_all_time:.2f} - ₹{max_all_time:.2f}
-52-Week High/Low Range: ₹{max_30:.2f} - ₹{low_30:.2f}
+30-Day Range: ${min_30:.2f} - ${max_30:.2f}
+52-Week Range: ${min_all_time:.2f} - ${max_all_time:.2f}
+52-Week High/Low Range: ${max_30:.2f} - ${low_30:.2f}
 
-Volatility (30d): ₹{volatility_30:.2f}
-Volatility (60d): ₹{volatility_60:.2f}
+Volatility (30d): ${volatility_30:.2f}
+Volatility (60d): ${volatility_60:.2f}
 Avg Daily Volume: {avg_volume/1e6:.2f}M shares
 Historical Data Points: {len(data)} days
 
@@ -680,8 +698,8 @@ Historical Data Points: {len(data)} days
                         
                         # Format the report with clean, readable styling
                         st.markdown(f"""
-<div style='background: #ffffff; 
-            color: #1f2937;
+<div style='background: #1e2139; 
+            color: #c0caf5;
             padding: 40px; 
             border-radius: 15px; 
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
@@ -690,7 +708,7 @@ Historical Data Points: {len(data)} days
             font-size: 1.05rem; 
             font-weight: 500;'>
 <h2 style='color: #1e40af; margin-top: 0; padding-bottom: 15px; border-bottom: 3px solid #3b82f6;'>{selected_stock} - Stock Analysis</h2>
-<div style='color: #1f2937; line-height: 2;'>{report.replace(chr(10), '<br>')}</div>
+<div style='color: #c0caf5; line-height: 2;'>{report.replace(chr(10), '<br>')}</div>
 </div>
 """, unsafe_allow_html=True)
                         
@@ -701,9 +719,9 @@ Historical Data Points: {len(data)} days
                         with col1:
                             st.metric("Trend Direction", trend, f"{trend_strength:+.2f}%")
                         with col2:
-                            st.metric("Price Range (30d)", f"₹{min_30:.2f} - ₹{max_30:.2f}")
+                            st.metric("Price Range (30d)", f"${min_30:.2f} - ${max_30:.2f}")
                         with col3:
-                            st.metric("Volatility Level", f"₹{volatility_30:.2f}", f"{(volatility_60/volatility_30 - 1)*100:+.1f}% vs 60d")
+                            st.metric("Volatility Level", f"${volatility_30:.2f}", f"{(volatility_60/volatility_30 - 1)*100:+.1f}% vs 60d")
                     
                 except Exception as e:
                     print(f"[ERROR] Gemini API error: {type(e).__name__}: {e}")
@@ -786,16 +804,16 @@ Google Gemini is now the primary AI provider in this app. It uses cloud-based mo
 
 # PAGE 4: MODEL COMPARISON
 elif page == "📈 Model Comparison":
-    st.header("Forecast Models Comparison")
-    
-    # Prepare data
+    st.header("📈 StockCast — Model Comparison")
+
+    # Prepare log-transformed data for model training
     df_new = data[['Open']].copy()
     df_new['Open'] = np.log(df_new['Open'])
-    
+
     train_size = ceil(len(df_new) * 0.9)
     train_set = df_new.iloc[:train_size]
     valid_set = df_new.iloc[train_size:]
-    
+
     col1, col2, col3 = st.columns(3)
     with col1:
         st.metric("Training Samples", len(train_set))
@@ -803,189 +821,195 @@ elif page == "📈 Model Comparison":
         st.metric("Validation Samples", len(valid_set))
     with col3:
         st.metric("Total Data Points", len(df_new))
-    
+
     st.markdown("---")
-    
-    # Model selection
-    st.subheader("Select Models to Train:")
-    models_to_run = st.multiselect(
-        "Choose forecasting models:",
-        ["Moving Average", "Auto ARIMA", "SARIMA"],
-        default=["Auto ARIMA", "SARIMA"],
-        key="model_select"
-    )
-    
-    if not models_to_run:
-        st.warning("Please select at least one model")
-    else:
-        predictions = {}
-        rmse_scores = {}
-        
-        if "Moving Average" in models_to_run:
-            st.subheader("1️⃣ Moving Average Model")
-            try:
-                with st.spinner("Training Moving Average..."):
-                    preds_ma, rms_ma, mae_ma = train_moving_average(train_set, valid_set)
-                    
-                    col1, col2 = st.columns(2)
-                    with col1:
-                        st.metric("RMSE", f"{rms_ma:.6f}")
-                    with col2:
-                        st.metric("MAE", f"{mae_ma:.6f}")
-                    
-                    predictions['Moving Average'] = preds_ma
-                    rmse_scores['Moving Average'] = rms_ma
-            except Exception as e:
-                st.error(f"Error in Moving Average: {e}")
-        
-        if "Auto ARIMA" in models_to_run:
-            st.subheader("2️⃣ Auto ARIMA Model")
-            try:
-                with st.spinner("Training Auto ARIMA (this may take a moment)..."):
-                    forecast_arima, rms_arima, mae_arima = train_auto_arima(train_set, valid_set)
-                    
-                    col1, col2 = st.columns(2)
-                    with col1:
-                        st.metric("RMSE", f"{rms_arima:.6f}")
-                    with col2:
-                        st.metric("MAE", f"{mae_arima:.6f}")
-                    
-                    predictions['Auto ARIMA'] = forecast_arima
-                    rmse_scores['Auto ARIMA'] = rms_arima
-            except Exception as e:
-                st.error(f"Error in Auto ARIMA: {e}")
-        
-        if "SARIMA" in models_to_run:
-            st.subheader("3️⃣ SARIMA Model")
-            try:
-                with st.spinner("Training SARIMA (this may take a moment)..."):
-                    forecast_sarima, rms_sarima, mae_sarima = train_sarima(train_set, valid_set)
-                    
-                    col1, col2 = st.columns(2)
-                    with col1:
-                        st.metric("RMSE", f"{rms_sarima:.6f}")
-                    with col2:
-                        st.metric("MAE", f"{mae_sarima:.6f}")
-                    
-                    predictions['SARIMA'] = forecast_sarima
-                    rmse_scores['SARIMA'] = rms_sarima
-            except Exception as e:
-                st.error(f"Error in SARIMA: {e}")
-        
-        # Plot comparison
-        if predictions:
-            st.markdown("---")
-            st.subheader("📊 Forecast Comparison Chart")
+    st.info("⚡ Training all models — this may take a moment for ARIMA/SARIMA.")
 
-            # Create interactive Plotly chart with hover info
-            fig = go.Figure()
+    predictions_log = {}   # log-space predictions (for RMSE on log scale)
+    predictions_actual = {}  # actual price predictions (back-transformed)
+    rmse_scores = {}
 
-            fig.add_trace(go.Scatter(
-                x=train_set.index,
-                y=train_set['Open'],
+    MODEL_CONFIGS = [
+        ("1️⃣", "Historic Mean",   train_historic_mean),
+        ("2️⃣", "Seasonal Naive",  train_seasonal_naive),
+        ("3️⃣", "Moving Average",  train_moving_average),
+        ("4️⃣", "Auto ARIMA",      train_auto_arima),
+        ("5️⃣", "SARIMA",          train_sarima),
+    ]
+
+    for icon, model_name, train_fn in MODEL_CONFIGS:
+        st.subheader(f"{icon} {model_name}")
+        try:
+            spinner_msg = f"Training {model_name}..." + (" (this may take a moment)" if model_name in ("Auto ARIMA", "SARIMA") else "")
+            with st.spinner(spinner_msg):
+                preds_log, rms, mae = train_fn(train_set, valid_set)
+                # Back-transform log predictions to actual prices
+                preds_actual = np.exp(np.array(preds_log))
+
+            c1, c2 = st.columns(2)
+            with c1:
+                st.metric("RMSE (log scale)", f"{rms:.6f}")
+            with c2:
+                st.metric("MAE (log scale)", f"{mae:.6f}")
+
+            predictions_log[model_name]    = preds_log
+            predictions_actual[model_name] = preds_actual
+            rmse_scores[model_name]        = rms
+        except Exception as e:
+            st.error(f"Error in {model_name}: {e}")
+
+    # ── Forecast Comparison Chart (actual prices) ──────────────────────────────
+    if predictions_actual:
+        st.markdown("---")
+        st.subheader("📊 StockCast — Forecast Comparison Chart")
+
+        # Actual prices for train / validation windows
+        actual_train = data['Open'].iloc[:train_size]
+        actual_valid = data['Open'].iloc[train_size:]
+
+        TN_COLORS = {
+            'Historic Mean':  '#bb9af7',
+            'Seasonal Naive': '#e0af68',
+            'Moving Average': '#f7768e',
+            'Auto ARIMA':     '#73daca',
+            'SARIMA':         '#7aa2f7',
+        }
+
+        fig_cmp = go.Figure()
+
+        fig_cmp.add_trace(go.Scatter(
+            x=actual_train.index, y=actual_train.values,
+            mode='lines', name='Training Data',
+            line=dict(color='#565f89', width=2),
+            hovertemplate='Date: %{x}<br>Price: $%{y:.2f}<extra></extra>'
+        ))
+
+        fig_cmp.add_trace(go.Scatter(
+            x=actual_valid.index, y=actual_valid.values,
+            mode='lines', name='Actual Price',
+            line=dict(color='#c0caf5', width=2.5),
+            hovertemplate='Date: %{x}<br>Actual: $%{y:.2f}<extra></extra>'
+        ))
+
+        for model_name, preds in predictions_actual.items():
+            fig_cmp.add_trace(go.Scatter(
+                x=actual_valid.index, y=preds,
                 mode='lines',
-                name='Training Data',
-                line=dict(color='gray', width=2.5),
-                hovertemplate='Date: %{x}<br>Price: %{y:.2f}<extra></extra>'
+                name=f'{model_name}',
+                line=dict(color=TN_COLORS.get(model_name, '#999999'), width=2, dash='dash'),
+                hovertemplate=f'Date: %{{x}}<br>{model_name}: $%{{y:.2f}}<extra></extra>'
             ))
 
-            fig.add_trace(go.Scatter(
-                x=valid_set.index,
-                y=valid_set['Open'],
-                mode='lines',
-                name='Actual Data',
-                line=dict(color='black', width=2.5),
-                hovertemplate='Date: %{x}<br>Price: %{y:.2f}<extra></extra>'
-            ))
+        fig_cmp.update_layout(
+            title=dict(text=f'StockCast — {selected_stock} Price Forecast Comparison', font=dict(color='#c0caf5', size=16)),
+            xaxis_title='Date',
+            yaxis_title='Price ($)',
+            template='plotly_dark',
+            paper_bgcolor='#1e2139',
+            plot_bgcolor='#1a1b2e',
+            font=dict(color='#a9b1d6'),
+            xaxis=dict(gridcolor='#292e42'),
+            yaxis=dict(gridcolor='#292e42'),
+            hovermode='x unified',
+            legend=dict(bgcolor='#1e2139', bordercolor='#292e42'),
+        )
 
-            colors = {'Moving Average': '#FF6B6B', 'Auto ARIMA': '#4ECDC4', 'SARIMA': '#45B7D1'}
-            for model_name, preds in predictions.items():
-                fig.add_trace(go.Scatter(
-                    x=valid_set.index,
-                    y=preds,
-                    mode='lines',
-                    name=f'{model_name} Forecast',
-                    line=dict(color=colors.get(model_name, '#999'), width=2, dash='dash'),
-                    hovertemplate='Date: %{x}<br>Forecast: %{y:.2f}<extra></extra>'
-                ))
+        st.plotly_chart(fig_cmp, use_container_width=True)
 
-            fig.update_layout(
-                title='Stock Price Forecast Comparison',
-                xaxis_title='Date',
-                yaxis_title='Log(Price)',
-                template='plotly_white',
-                hovermode='x unified'
-            )
+        # Best model badge
+        best_model = min(rmse_scores, key=rmse_scores.get)
+        st.success(f"🏆 Best Model: **{best_model}** (RMSE log-scale: {rmse_scores[best_model]:.6f})")
 
-            st.plotly_chart(fig, use_container_width=True)
-            
-            # Show best model
-            if rmse_scores:
-                best_model = min(rmse_scores, key=rmse_scores.get)
-                st.success(f"✅ Best Model: **{best_model}** (RMSE: {rmse_scores[best_model]:.6f})")
+        # ── RMSE leaderboard ──────────────────────────────────────────────────
+        st.markdown("---")
+        st.subheader("🎯 Model Leaderboard")
+        leaderboard = pd.DataFrame({
+            "Model": list(rmse_scores.keys()),
+            "RMSE (log)": [f"{v:.6f}" for v in rmse_scores.values()],
+        }).sort_values("RMSE (log)").reset_index(drop=True)
+        leaderboard.index += 1
+        st.dataframe(leaderboard, use_container_width=True)
 
-            st.markdown("---")
-            st.subheader("🔮 True Future Forecasting")
-            st.markdown("Leverage the mathematically superior model to predict incoming real-world stock prices out-of-sample.")
-            
-            future_days = st.slider("Select Forecast Horizon (Business Days):", min_value=1, max_value=2, value=1, step=1)
-            
-            button_col1, button_col2 = st.columns([1, 2])
-            with button_col1:
-                predict_button = st.button("🚀 Generate Future Projections", use_container_width=True)
-                
-            if predict_button:
-                if not rmse_scores:
-                    st.error("Please train at least one model first to run the future forecast.")
-                else:
-                    best_model = min(rmse_scores, key=rmse_scores.get)
-                    with st.spinner(f"Computing {future_days}-day future forecast using {best_model} (100% of data)..."):
-                        try:
-                            # 100% scale future model
-                            future_prices = generate_future_forecast(data, model_type=best_model, days=future_days)
-                            
-                            # Plotting True Forecast
-                            fig2, ax2 = plt.subplots(figsize=(16, 7))
-                            
-                            # Plot only last 90 days of actual for clarity
-                            historical_view = data['Open'].iloc[-90:] if len(data) > 90 else data['Open']
-                            ax2.plot(historical_view.index, historical_view.values, label='Recent Historical Prices', 
-                                   linewidth=3, color='#111827')
-                            
-                            # Append last known price point to start of future prices for a seamless line
-                            start_connecting_point = pd.Series([historical_view.values[-1]], index=[historical_view.index[-1]])
-                            combined_future = pd.concat([start_connecting_point, pd.Series(future_prices)])
-                            
-                            ax2.plot(combined_future.index, combined_future.values, label=f'AI {future_days}-Day Forecast ({best_model})', 
-                                   linewidth=3, linestyle='--', color='#10b981')
-                                   
-                            # Formatting
-                            ax2.set_title(f'{selected_stock} - {future_days}-Day True Out-of-Sample Price Projection', fontsize=16, fontweight='bold', pad=20)
-                            ax2.set_xlabel('Date', fontsize=12)
-                            ax2.set_ylabel('Stock Price (₹)', fontsize=12)
-                            
-                            # Highlight the future area
-                            ax2.axvspan(historical_view.index[-1], combined_future.index[-1], alpha=0.1, color='#10b981', label='Future Unknown Dates')
-                            
-                            ax2.legend(loc='best', fontsize=11, framealpha=0.95)
-                            ax2.grid(alpha=0.3, linestyle='--')
-                            plt.tight_layout()
-                            
-                            st.pyplot(fig2)
-                            
-                            # Summary Metrics
-                            st.markdown("### 📈 Projected Price Targets")
-                            col_t1, col_t2, col_t3 = st.columns(3)
-                            with col_t1:
-                                st.metric("Current Known Price", f"₹{historical_view.values[-1]:.2f}")
-                            with col_t2:
-                                st.metric(f"Target in {future_days} Days", f"₹{future_prices.iloc[-1]:.2f}")
-                            with col_t3:
-                                pct_change = ((future_prices.iloc[-1] - historical_view.values[-1]) / historical_view.values[-1]) * 100
-                                st.metric("AI Predicted Change", f"{pct_change:+.2f}%")
-                                
-                        except Exception as e:
-                            st.error(f"Error computing future forecast: {e}")
+        # ── Future Forecast ───────────────────────────────────────────────────
+        st.markdown("---")
+        st.subheader("🔮 StockCast — Future Price Projection")
+        st.markdown("Uses the best-performing model trained on 100% of available data to generate out-of-sample forecasts.")
+
+        future_days = st.slider("Forecast Horizon (Business Days):", min_value=1, max_value=30, value=5, step=1)
+
+        button_col1, button_col2 = st.columns([1, 2])
+        with button_col1:
+            predict_button = st.button("🚀 Generate Future Projections", use_container_width=True)
+
+        if predict_button:
+            best_model = min(rmse_scores, key=rmse_scores.get)
+            with st.spinner(f"Computing {future_days}-day forecast using {best_model} on full dataset…"):
+                try:
+                    future_prices = generate_future_forecast(data, model_type=best_model, days=future_days)
+
+                    # Last 90 days of actual for context
+                    historical_view = data['Open'].iloc[-90:] if len(data) > 90 else data['Open']
+
+                    # Seamless join: prepend last known price at last known date
+                    connect = pd.Series([float(historical_view.iloc[-1])], index=[historical_view.index[-1]])
+                    combined_future = pd.concat([connect, future_prices])
+
+                    fig_future = go.Figure()
+
+                    fig_future.add_trace(go.Scatter(
+                        x=historical_view.index, y=historical_view.values,
+                        mode='lines', name='Recent History',
+                        line=dict(color='#c0caf5', width=2.5),
+                        hovertemplate='Date: %{x}<br>Price: $%{y:.2f}<extra></extra>'
+                    ))
+
+                    fig_future.add_trace(go.Scatter(
+                        x=combined_future.index, y=combined_future.values,
+                        mode='lines', name=f'{best_model} Forecast',
+                        line=dict(color='#73daca', width=2.5, dash='dash'),
+                        hovertemplate='Date: %{x}<br>Forecast: $%{y:.2f}<extra></extra>'
+                    ))
+
+                    # Shaded future zone
+                    fig_future.add_vrect(
+                        x0=historical_view.index[-1], x1=combined_future.index[-1],
+                        fillcolor='rgba(115,218,202,0.07)', layer='below', line_width=0,
+                        annotation_text='Forecast Zone', annotation_position='top left',
+                        annotation=dict(font_color='#73daca', font_size=11)
+                    )
+
+                    fig_future.update_layout(
+                        title=dict(
+                            text=f'StockCast — {selected_stock} {future_days}-Day Price Projection ({best_model})',
+                            font=dict(color='#c0caf5', size=16)
+                        ),
+                        xaxis_title='Date',
+                        yaxis_title='Price ($)',
+                        template='plotly_dark',
+                        paper_bgcolor='#1e2139',
+                        plot_bgcolor='#1a1b2e',
+                        font=dict(color='#a9b1d6'),
+                        xaxis=dict(gridcolor='#292e42'),
+                        yaxis=dict(gridcolor='#292e42'),
+                        hovermode='x unified',
+                        legend=dict(bgcolor='#1e2139', bordercolor='#292e42'),
+                    )
+
+                    st.plotly_chart(fig_future, use_container_width=True)
+
+                    # Summary metrics
+                    st.markdown("### 📈 Projected Price Targets")
+                    col_t1, col_t2, col_t3 = st.columns(3)
+                    with col_t1:
+                        st.metric("Current Price", f"${historical_view.values[-1]:.2f}")
+                    with col_t2:
+                        st.metric(f"Target in {future_days} Days", f"${future_prices.iloc[-1]:.2f}")
+                    with col_t3:
+                        pct_change = ((future_prices.iloc[-1] - historical_view.values[-1]) / historical_view.values[-1]) * 100
+                        st.metric("Predicted Change", f"{pct_change:+.2f}%")
+
+                except Exception as e:
+                    st.error(f"Error computing future forecast: {e}")
 
 # Footer
 render_footer()
