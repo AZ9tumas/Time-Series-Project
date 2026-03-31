@@ -3,6 +3,46 @@ import pandas as pd
 from pmdarima.arima import auto_arima
 from statsmodels.tsa.statespace.sarimax import SARIMAX
 
+def train_historic_mean(train_set, valid_set):
+    """
+    Predicts the historical mean of the training set for every validation step.
+    Expects log-transformed prices in the 'Open' column (consistent with the
+    main workflow that applies np.log() before calling this function).
+    """
+    mean_price = train_set['Open'].mean()
+    preds_hm = [mean_price] * len(valid_set)
+
+    rms_hm = np.sqrt(np.mean(np.power((np.array(valid_set['Open']) - preds_hm), 2)))
+    mae_hm = np.mean(np.abs(np.array(valid_set['Open']) - preds_hm))
+
+    return preds_hm, rms_hm, mae_hm
+
+
+def train_seasonal_naive(train_set, valid_set, season_length=5):
+    """
+    Seasonal Naive model: each forecast equals the observation from one season ago.
+    Default season_length=5 represents one trading week.
+    Operates on log-transformed prices (consistent with the main workflow).
+    """
+    # Build a rolling buffer: start with training values, fill validation slots as we predict
+    history = list(train_set['Open'].values)
+    preds_sn = []
+
+    for i in range(len(valid_set)):
+        lag_idx = len(history) - season_length
+        if lag_idx >= 0:
+            preds_sn.append(history[lag_idx])
+        else:
+            preds_sn.append(train_set['Open'].mean())
+        # Append the prediction so subsequent steps can reference it as a lag
+        history.append(preds_sn[-1])
+
+    rms_sn = np.sqrt(np.mean(np.power((np.array(valid_set['Open']) - preds_sn), 2)))
+    mae_sn = np.mean(np.abs(np.array(valid_set['Open']) - preds_sn))
+
+    return preds_sn, rms_sn, mae_sn
+
+
 def train_moving_average(train_set, valid_set):
     """
     Trains a simple Moving Average model.
@@ -95,6 +135,14 @@ def generate_future_forecast(data, model_type, days):
         )
         results = model_sarima.fit(disp=False)
         forecast_log = results.get_forecast(steps=days).predicted_mean
+    elif model_type == "Historic Mean":
+        mean_val = train_data['Open'].mean()
+        forecast_log = pd.Series([mean_val] * days)
+    elif model_type == "Seasonal Naive":
+        season_length = 5
+        last_season = train_data['Open'].iloc[-season_length:].values
+        repeated = np.tile(last_season, (days // season_length) + 1)[:days]
+        forecast_log = pd.Series(repeated)
     else:
         # Fallback for Simple Moving Average: flat line at last known log-price
         last_val = train_data['Open'].iloc[-1]
