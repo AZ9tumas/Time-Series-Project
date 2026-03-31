@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 import yfinance as yf
 from datetime import datetime, timedelta
 from src.ui import apply_custom_styling, render_main_header, render_sidebar_header, render_footer, render_stock_info_card
-from src.models import train_moving_average, train_auto_arima, train_sarima
+from src.models import train_moving_average, train_auto_arima, train_sarima, generate_future_forecast
 
 warnings.filterwarnings('ignore')
 
@@ -240,9 +240,9 @@ with tab3:
                 unsafe_allow_html=True)
     col1, col2 = st.columns(2)
     with col1:
-        end_date = st.date_input("End Date", datetime.now(), label_visibility="collapsed")
-    with col2:
         start_date = st.date_input("Start Date", datetime.now() - timedelta(days=365), label_visibility="collapsed")
+    with col2:
+        end_date = st.date_input("End Date", datetime.now(), label_visibility="collapsed")
     
     if st.button("📥 Fetch Data", use_container_width=True, type="primary"):
         if ticker_input.strip():
@@ -347,9 +347,8 @@ def load_data(file_path):
             if col in data.columns:
                 data[col] = pd.to_numeric(data[col], errors='coerce')
         
-        # Sort by date in ascending order (oldest first) then reverse for proper indexing
+        # Sort by date in chronological order (oldest first) to preserve time-series logic
         data = data.sort_values('Date', ascending=True).reset_index(drop=True)
-        data = data.iloc[::-1].reset_index(drop=True)
         
         # Set Date as index
         data.set_index('Date', inplace=True)
@@ -943,6 +942,69 @@ elif page == "📈 Model Comparison":
             if rmse_scores:
                 best_model = min(rmse_scores, key=rmse_scores.get)
                 st.success(f"✅ Best Model: **{best_model}** (RMSE: {rmse_scores[best_model]:.6f})")
+
+            st.markdown("---")
+            st.subheader("🔮 True Future Forecasting")
+            st.markdown("Leverage the mathematically superior model to predict incoming real-world stock prices out-of-sample.")
+            
+            future_days = st.slider("Select Forecast Horizon (Business Days):", min_value=7, max_value=90, value=30, step=1)
+            
+            button_col1, button_col2 = st.columns([1, 2])
+            with button_col1:
+                predict_button = st.button("🚀 Generate Future Projections", use_container_width=True)
+                
+            if predict_button:
+                if not rmse_scores:
+                    st.error("Please train at least one model first to run the future forecast.")
+                else:
+                    best_model = min(rmse_scores, key=rmse_scores.get)
+                    with st.spinner(f"Computing {future_days}-day future forecast using {best_model} (100% of data)..."):
+                        try:
+                            # 100% scale future model
+                            future_prices = generate_future_forecast(data, model_type=best_model, days=future_days)
+                            
+                            # Plotting True Forecast
+                            fig2, ax2 = plt.subplots(figsize=(16, 7))
+                            
+                            # Plot only last 90 days of actual for clarity
+                            historical_view = data['Open'].iloc[-90:] if len(data) > 90 else data['Open']
+                            ax2.plot(historical_view.index, historical_view.values, label='Recent Historical Prices', 
+                                   linewidth=3, color='#111827')
+                            
+                            # Append last known price point to start of future prices for a seamless line
+                            start_connecting_point = pd.Series([historical_view.values[-1]], index=[historical_view.index[-1]])
+                            combined_future = pd.concat([start_connecting_point, pd.Series(future_prices)])
+                            
+                            ax2.plot(combined_future.index, combined_future.values, label=f'AI {future_days}-Day Forecast ({best_model})', 
+                                   linewidth=3, linestyle='--', color='#10b981')
+                                   
+                            # Formatting
+                            ax2.set_title(f'{selected_stock} - {future_days}-Day True Out-of-Sample Price Projection', fontsize=16, fontweight='bold', pad=20)
+                            ax2.set_xlabel('Date', fontsize=12)
+                            ax2.set_ylabel('Stock Price (₹)', fontsize=12)
+                            
+                            # Highlight the future area
+                            ax2.axvspan(historical_view.index[-1], combined_future.index[-1], alpha=0.1, color='#10b981', label='Future Unknown Dates')
+                            
+                            ax2.legend(loc='best', fontsize=11, framealpha=0.95)
+                            ax2.grid(alpha=0.3, linestyle='--')
+                            plt.tight_layout()
+                            
+                            st.pyplot(fig2)
+                            
+                            # Summary Metrics
+                            st.markdown("### 📈 Projected Price Targets")
+                            col_t1, col_t2, col_t3 = st.columns(3)
+                            with col_t1:
+                                st.metric("Current Known Price", f"₹{historical_view.values[-1]:.2f}")
+                            with col_t2:
+                                st.metric(f"Target in {future_days} Days", f"₹{future_prices.iloc[-1]:.2f}")
+                            with col_t3:
+                                pct_change = ((future_prices.iloc[-1] - historical_view.values[-1]) / historical_view.values[-1]) * 100
+                                st.metric("AI Predicted Change", f"{pct_change:+.2f}%")
+                                
+                        except Exception as e:
+                            st.error(f"Error computing future forecast: {e}")
 
 # Footer
 render_footer()
