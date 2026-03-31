@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 from pmdarima.arima import auto_arima
 from statsmodels.tsa.statespace.sarimax import SARIMAX
 
@@ -62,3 +63,53 @@ def train_sarima(train_set, valid_set):
     mae_sarima = np.mean(np.abs(np.array(valid_set['Open']) - forecast_sarima))
     
     return forecast_sarima, rms_sarima, mae_sarima
+
+def generate_future_forecast(data, model_type, days):
+    """
+    Trains on 100% of the provided data and predicts 'days' into the unknown future.
+    Automatically handles log-transforms and exponential back-transformation.
+    """
+    
+    # Work on a copy and log-transform for stability
+    train_data = data[['Open']].copy()
+    train_data['Open'] = np.log(train_data['Open'])
+    
+    if model_type == "Auto ARIMA":
+        model_arima = auto_arima(
+            train_data['Open'], 
+            start_p=0, start_q=0, 
+            max_p=3, max_q=3, 
+            seasonal=False, d=1, 
+            trace=False, 
+            error_action='ignore', 
+            suppress_warnings=True
+        )
+        forecast_log = model_arima.predict(n_periods=days)
+    elif model_type == "SARIMA":
+        model_sarima = SARIMAX(
+            train_data['Open'], 
+            order=(1, 1, 1), 
+            seasonal_order=(1, 1, 1, 12),
+            enforce_stationarity=False, 
+            enforce_invertibility=False
+        )
+        results = model_sarima.fit(disp=False)
+        forecast_log = results.get_forecast(steps=days).predicted_mean
+    else:
+        # Fallback for Simple Moving Average: flat line at last known log-price
+        last_val = train_data['Open'].iloc[-1]
+        forecast_log = pd.Series([last_val] * days)
+
+    # Convert back to actual true prices
+    forecast_prices = np.exp(forecast_log)
+    
+    # Generate future business days
+    last_date = data.index[-1]
+    if isinstance(last_date, pd.Timestamp):
+        future_dates = pd.date_range(start=last_date + pd.Timedelta(days=1), periods=days, freq='B')
+    else:
+        future_dates = np.arange(len(data), len(data) + days)
+        
+    # Ensure it's a cleanly indexed pandas Series
+    forecast_prices.index = future_dates
+    return forecast_prices

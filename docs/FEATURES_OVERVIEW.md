@@ -98,11 +98,11 @@ Set dates → Click → Done!
 - Investment Recommendation with price targets
 - 30/60/90-day metrics
 - Support & Resistance levels
-- AI-powered analysis using Ollama (local LLM)
+- AI-powered analysis using Google Gemini API
 
 **Use case:** Get actionable investment insights powered by AI
 
-**Requirements:** Ollama running locally with Llama2 model
+**Requirements:** Google Gemini API key configured in .env file
 
 ---
 
@@ -150,7 +150,7 @@ Set dates → Click → Done!
 - Visualization: matplotlib, seaborn
 - ML: scikit-learn
 - API: yfinance
-- AI: Ollama (local LLM)
+- AI: Google Gemini API
 
 ---
 
@@ -206,7 +206,7 @@ streamlit run app.py
 1. **📊 Dashboard** → See current price & trends
 2. **🔍 Analysis** → Understand time series properties
 3. **📈 Model Comparison** → See predictions from 3 models
-4. **🤖 AI Insights** → Get AI investment analysis (needs Ollama)
+4. **🤖 AI Insights** → Get AI investment analysis (needs Gemini API key)
 
 ---
 
@@ -228,7 +228,7 @@ streamlit run app.py
    Compare: ARIMA predicts $185, SARIMA $182, MA $179
    Accuracy: SARIMA has lowest error (MAE=2.5)
    
-5. AI Insights (Ollama needed)
+5. AI Insights (Gemini API key needed)
    "Market shows strong uptrend with 78% confidence.
     Support at $170, Resistance at $190.
     Recommendation: BUY with 6-month target of $195."
@@ -279,9 +279,7 @@ python-dotenv==1.0.0
 ```
 
 ### **Optional: For AI Insights**
-- Ollama running locally
-- Llama2 model downloaded
-- Running at: http://localhost:11434
+- Google Gemini API key configured
 
 ---
 
@@ -343,7 +341,7 @@ Practice with real market data
 | Train ARIMA | 5-15 sec | Auto parameter selection |
 | Train SARIMA | 10-30 sec | Seasonal optimization |
 | Train Moving Average | <1 sec | Instant |
-| Generate AI report | 10-30 sec | Depends on Ollama |
+| Generate AI report | 10-30 sec | Depends on Gemini API |
 
 ---
 
@@ -352,7 +350,7 @@ Practice with real market data
 ```
 Day 1: Setup
 ├─ Install dependencies
-├─ Start Ollama (optional)
+├─ Configure Gemini API key (optional)
 └─ Launch app
 
 Day 2-3: Exploration
@@ -412,7 +410,7 @@ Week 2+: Production
    - Compare time periods
 
 4. **Advanced Usage**
-   - Enable Ollama for AI insights
+   - Enable Gemini API for AI insights
    - Analyze custom datasets
    - Test with different date ranges
 
@@ -456,9 +454,8 @@ Week 2+: Production
 - Use larger, established companies
 
 **AI Insights not working?**
-- Ollama must be running locally
-- Check Ollama at http://localhost:11434
-- Ensure Llama2 model is downloaded
+- Gemini API key must be configured in .env file
+- Check that GEMINI_API_KEY is set correctly
 
 ---
 
@@ -475,7 +472,7 @@ Week 2+: Production
 This app brings together:
 - ⚡ **Real-time data** via yfinance API
 - 📊 **Advanced ML models** (ARIMA, SARIMA, MA)
-- 🤖 **AI analysis** with Ollama
+- 🤖 **AI analysis** with Google Gemini
 - 🎨 **Beautiful UI** with Streamlit
 - 📈 **Real investment insights**
 

@@ -1,5 +1,16 @@
 # Stock Price Prediction Using Time Series Models
 
+A clean, professional repo layout with a Streamlit UI, modular models, and reusable styling components.
+
+## Project structure
+
+- `app.py` : Streamlit application entry point
+- `src/models.py` : forecasting model functions (MA, Auto ARIMA, SARIMA)
+- `src/ui.py` : Streamlit UI helper functions and themes
+- `docs/` : project documentation and usage guides
+- `requirements.txt` : production dependencies (lightweight)
+- `run_app.bat` : Windows quick-start script
+
 This repository contains code for predicting stock prices using various time series models. The dataset used in this project is from NSE-TATAGLOBAL, which includes historical stock prices. The project demonstrates how to preprocess the data, check for stationarity, and apply different forecasting models including Moving Average, ARIMA, and SARIMA.
 
 ## Table of Contents
@@ -21,7 +32,7 @@ This repository contains code for predicting stock prices using various time ser
 ✨ **NEW: Dynamic Stock Selection**
 - 📊 Select from multiple stocks via dropdown
 - 📤 Upload new stock data files (CSV format)
-- 🤖 AI-powered investment analysis with Ollama
+- 🤖 AI-powered investment analysis with Google Gemini
 - 📈 Compare ARIMA, SARIMA, and Moving Average models
 - 📉 Technical analysis with ACF/PACF plots
 - 💡 30/60/90-day trend analysis and support/resistance levels

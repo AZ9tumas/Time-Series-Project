@@ -1,6 +1,6 @@
 # Stock Price Prediction with AI-Powered Analysis
 
-A comprehensive stock price prediction system using ARIMA, SARIMA, and Moving Average models with AI-generated insights using Groq API.
+A comprehensive stock price prediction system using ARIMA, SARIMA, and Moving Average models with AI-generated insights using Google Gemini API.
 
 ## Features
 
@@ -11,7 +11,7 @@ A comprehensive stock price prediction system using ARIMA, SARIMA, and Moving Av
 - ACF/PACF analysis
 
 🤖 **AI Integration:**
-- Groq API for AI-generated analysis reports
+- Google Gemini API for AI-generated analysis reports
 - Automated market insights and recommendations
 - Real-time stock analysis
 
@@ -38,9 +38,9 @@ venv\Scripts\Activate
 pip install -r requirements.txt
 ```
 
-### 3. Get Groq API Key (Free)
+### 3. Get Google Gemini API Key (Free)
 
-1. Visit [Groq Console](https://console.groq.com)
+1. Visit [Google AI Studio](https://makersuite.google.com/app/apikey)
 2. Sign up (free account)
 3. Create API key
 4. Copy the key
@@ -54,13 +54,13 @@ Create `.env` file in project root:
 cp .env.example .env
 
 # Edit .env and add your API key
-GROQ_API_KEY=your_key_here
+GEMINI_API_KEY=your_key_here
 ```
 
 Or set it directly in PowerShell:
 
 ```powershell
-$env:GROQ_API_KEY="your_key_here"
+$env:GEMINI_API_KEY="your_key_here"
 ```
 
 ### 5. Run the Streamlit App
@@ -89,7 +89,7 @@ The app will open in your browser at `http://localhost:8501`
 
 ### 🤖 AI Insights Page
 - Click "Generate AI Report" button
-- Groq AI analyzes your stock data
+- Google Gemini AI analyzes your stock data
 - Get automated investment recommendations
 - Analysis includes trend, volatility, and outlook
 
@@ -119,7 +119,7 @@ stock-price-prediction-ARIMA-SARIMA/
 - **Visualization**: matplotlib, seaborn
 - **ML**: scikit-learn
 - **Web UI**: Streamlit
-- **AI**: Groq API (free LLM)
+- **AI**: Google Gemini API (free LLM)
 - **Statistical**: scipy
 
 ## Model Details
@@ -157,11 +157,11 @@ The AI report generator analyzes:
 3. **Volume Patterns**: Trading activity
 4. **Investment Outlook**: Recommendations
 
-Reports are generated using Mixtral 8x7b LLM from Groq (free tier).
+Reports are generated using Google Gemini models (gemini-pro).
 
 ## Troubleshooting
 
-### Issue: "GROQ_API_KEY not found"
+### Issue: "GEMINI_API_KEY not found"
 - Create `.env` file with your API key
 - Or set environment variable in PowerShell
 
@@ -196,7 +196,7 @@ MIT License - See LICENSE file
 For issues or questions:
 1. Check the troubleshooting section
 2. Review Streamlit docs: https://docs.streamlit.io
-3. Check Groq docs: https://console.groq.com/docs
+3. Check Gemini docs: https://ai.google.dev/docs
 4. Review statsmodels documentation for model details
 
 ## Author Notes
