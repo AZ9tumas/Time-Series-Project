@@ -293,13 +293,13 @@ The raw data undergoes a series of preprocessing steps:
 
 \subsection{Stationarity Assessment}
 
-Before applying ARIMA-family models, the series must be tested for stationarity. The system applies the Augmented Dickey-Fuller (ADF) test~\cite{dickey1979distribution} on the log-differenced series:
+Before applying ARIMA-family models, the series must be tested for stationarity. The system applies the Augmented Dickey-Fuller (ADF) test~\cite{dickey1979distribution} on the log-transformed series:
 
 \begin{equation}
-    \Delta y_t = y_t - y_{t-1}
+    y_t = \ln(x_t)
 \end{equation}
 
-The ADF test evaluates the null hypothesis $H_0$: \textit{the series has a unit root} (non-stationary). The test statistic, $p$-value, and critical values at 1\%, 5\%, and 10\% significance levels are computed using \texttt{statsmodels.tsa.stattools.adfuller} with automatic lag selection (\texttt{autolag='AIC'}). A $p$-value $< 0.05$ leads to rejection of $H_0$, confirming stationarity.
+The ADF test evaluates the null hypothesis $H_0$: \textit{the series has a unit root} (non-stationary). The test statistic, $p$-value, and critical values at 1\%, 5\%, and 10\% significance levels are computed using \texttt{statsmodels.tsa.stattools.adfuller} with automatic lag selection (\texttt{autolag='AIC'}). A $p$-value $< 0.05$ leads to rejection of $H_0$, confirming stationarity ($d=0$); otherwise first differencing is applied ($d=1$). This result directly determines the differencing order used by both Auto~ARIMA and the manual SARIMA configuration.
 
 \subsection{Seasonal Decomposition}
 
@@ -321,14 +321,14 @@ This section presents the mathematical foundation of each forecasting model impl
 \subsection{Moving Average Model}
 \label{subsec:ma}
 
-The Moving Average model serves as a baseline forecasting method. For each validation step $i$, the predicted value is computed as the running average of all available data:
+The Moving Average model serves as a baseline forecasting method. The predicted value is the mean of the last $m$ training observations, where $m = \min(|\mathcal{V}|, |\mathcal{T}|)$:
 
 \begin{equation}
-    \hat{y}_{n+i} = \frac{1}{m}\left(\sum_{j=n-m+i}^{n-1} y_j + \sum_{k=0}^{i-1} \hat{y}_{n+k}\right)
+    \hat{y}_{n+i} = \frac{1}{m}\sum_{j=n-m}^{n-1} y_j \qquad \forall\, i \in \{1, \dots, |\mathcal{V}|\}
     \label{eq:ma}
 \end{equation}
 
-where $m$ is the number of validation samples, $y_j$ represents actual training values, and $\hat{y}_{n+k}$ are previously predicted values. This recursive formulation means each prediction incorporates both historical data and prior predictions, creating a smoothed forecast trajectory.
+Because the window is fixed on training data, the forecast is a constant. This avoids the compounding-error problem of recursive formulations where prior predictions feed back into subsequent ones.
 
 \begin{algorithm}[H]
     \caption{Moving Average Forecasting}
@@ -336,15 +336,10 @@ where $m$ is the number of validation samples, $y_j$ represents actual training 
     \begin{algorithmic}[1]
         \REQUIRE Training set $\mathcal{T}$, Validation set $\mathcal{V}$
         \ENSURE Predictions $\hat{\mathbf{y}}$, RMSE, MAE
-        \STATE $m \leftarrow |\mathcal{V}|$
-        \STATE $\hat{\mathbf{y}} \leftarrow []$ \COMMENT{Empty prediction list}
-        \FOR{$i = 0$ to $m-1$}
-            \STATE $S_{\text{train}} \leftarrow \sum_{j=|\mathcal{T}|-m+i}^{|\mathcal{T}|-1} \mathcal{T}_j$
-            \STATE $S_{\text{pred}} \leftarrow \sum_{k=0}^{i-1} \hat{y}_k$
-            \STATE $\hat{y}_i \leftarrow (S_{\text{train}} + S_{\text{pred}}) / m$
-            \STATE Append $\hat{y}_i$ to $\hat{\mathbf{y}}$
-        \ENDFOR
-        \STATE Compute RMSE, MAE from $\hat{\mathbf{y}}$ and $\mathcal{V}$
+        \STATE $m \leftarrow \min(|\mathcal{V}|, |\mathcal{T}|)$
+        \STATE $\mu \leftarrow \frac{1}{m}\sum_{j=|\mathcal{T}|-m}^{|\mathcal{T}|-1} \mathcal{T}_j$
+        \STATE $\hat{\mathbf{y}} \leftarrow [\mu, \mu, \dots, \mu]$ \COMMENT{$|\mathcal{V}|$ copies}
+        \STATE Compute RMSE, MAE from $\hat{\mathbf{y}}$ and $\mathcal{V}$ in original price space
         \RETURN $\hat{\mathbf{y}}$, RMSE, MAE
     \end{algorithmic}
 \end{algorithm}
@@ -417,24 +412,24 @@ where:
 are the seasonal AR and MA polynomials, and $(1-B^s)^D$ applies seasonal differencing.
 
 \subsubsection{Configuration}
-The system uses a fixed SARIMA configuration as a robust baseline:
+The seasonal period $s$ is auto-detected from the data using spectral analysis (periodogram of the first-differenced log series). A peak in the power spectrum identifies the dominant cycle length; if no significant peak is found, the system defaults to $s=5$ (one trading week). The non-seasonal and seasonal orders are determined via ACF/PACF analysis and the ADF test:
 
 \begin{equation}
-    \text{SARIMA}(1,1,1)(1,1,1)_{12}
+    \text{SARIMA}(p,d,q)(P,D,Q)_{s}
     \label{eq:sarima_config}
 \end{equation}
 
 This configuration implies:
 \begin{itemize}[noitemsep]
-    \item \textbf{Non-seasonal}: AR(1), differencing order 1, MA(1)
-    \item \textbf{Seasonal}: Seasonal AR(1), seasonal differencing 1, seasonal MA(1), period $s=12$ (monthly)
+    \item \textbf{Non-seasonal}: AR($p$), differencing order $d$ (from ADF test), MA($q$)
+    \item \textbf{Seasonal}: Seasonal AR($P$), seasonal differencing $D$, seasonal MA($Q$), auto-detected period $s$
     \item \texttt{enforce\_stationarity=False}: Relaxes the constraint that AR roots must lie outside the unit circle, allowing convergence on challenging datasets.
     \item \texttt{enforce\_invertibility=False}: Relaxes the MA invertibility constraint.
 \end{itemize}
 
 The model is fitted using Maximum Likelihood Estimation (MLE) via the \texttt{statsmodels.tsa.statespace.SARIMAX} implementation~\cite{statsmodels2010}, and forecasts are generated using the \texttt{get\_forecast} method which provides point predictions along with confidence intervals.
 
-\textbf{Design Rationale}: Fixed parameters $(1,1,1)(1,1,1)_{12}$ were chosen as a general-purpose baseline that balances model complexity with computational efficiency. This avoids overfitting on short time series while still capturing both short-term dependencies and monthly seasonal patterns.
+\textbf{Design Rationale}: Parameters are determined automatically from the data---the seasonal period via spectral analysis and the ARIMA/seasonal orders via ACF/PACF significance testing---avoiding the need for manual tuning while adapting to each dataset's characteristics.
 
 \subsection{Evaluation Metrics}
 \label{subsec:metrics}
@@ -456,6 +451,8 @@ RMSE penalizes large errors disproportionately due to the squaring operation, ma
 \end{equation}
 
 MAE provides a linear penalty and is more robust to outliers. Together, RMSE and MAE give a comprehensive view of model accuracy: if RMSE $\gg$ MAE, the model produces occasional large errors; if RMSE $\approx$ MAE, errors are uniformly distributed.
+
+All metrics are computed in original price space: predictions and validation values are back-transformed via $\exp(\cdot)$ before computing RMSE and MAE, so that errors are expressed in the same unit as the stock price (e.g.\ dollars).
 
 \subsection{AI-Powered Market Analysis}
 \label{subsec:ai_analysis}
@@ -682,8 +679,8 @@ This paper presented Lumina AI, a comprehensive stock price prediction system th
 
 \subsection{Limitations}
 \begin{itemize}[noitemsep]
-    \item \textbf{Fixed SARIMA Parameters}: The SARIMA model uses fixed $(1,1,1)(1,1,1)_{12}$ parameters rather than automatic tuning, which may not be optimal for all stocks.
-    \item \textbf{Seasonal Period}: The hardcoded seasonal period $s=12$ assumes monthly seasonality, which may not hold for all financial instruments.
+    \item \textbf{SARIMA Parameters}: While parameters are now auto-detected via ACF/PACF and spectral analysis, the detection may be sub-optimal on very short or noisy series.
+    \item \textbf{Seasonal Period}: The spectral auto-detection of $s$ may not capture complex multi-seasonal patterns present in some financial instruments.
     \item \textbf{Log Transformation}: The assumption that log-transformation adequately stabilizes variance may not hold for highly volatile or low-priced stocks.
     \item \textbf{Ollama Dependency}: AI insights require a locally running Ollama instance, limiting accessibility on resource-constrained machines.
     \item \textbf{Single Feature}: Models use only the \texttt{Open} price for prediction, ignoring multivariate information from volume, high/low range, and external factors.

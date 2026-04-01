@@ -23,7 +23,8 @@ from datetime import datetime, timedelta
 from src.ui import apply_custom_styling, render_main_header, render_sidebar_header, render_footer, render_stock_info_card
 from src.models import (train_moving_average, train_auto_arima, train_sarima,
                         train_historic_mean, train_seasonal_naive, generate_future_forecast,
-                        determine_arima_parameters, determine_seasonal_parameters)
+                        determine_arima_parameters, determine_seasonal_parameters,
+                        detect_seasonal_period)
 
 warnings.filterwarnings('ignore')
 
@@ -498,9 +499,9 @@ elif page == "🔍 Analysis":
         st.subheader("📈 Stationarity Test (ADF)")
         try:
             timeseries_log = np.log(data['Open'])
-            timeseries_log_diff = timeseries_log.diff().dropna()
             
-            adft = adfuller(timeseries_log_diff, autolag='AIC')
+            # Run ADF on the undifferenced log series to test whether d=1 is needed
+            adft = adfuller(timeseries_log, autolag='AIC')
             output = pd.Series(adft[0:4], index=['Test Statistic', 'p-value', 'Lags Used', 'Observations'])
             for key, value in adft[4].items():
                 output[f'Critical Value ({key})'] = value
@@ -509,11 +510,13 @@ elif page == "🔍 Analysis":
             
             st.markdown("**Interpretation:**")
             if adft[1] < 0.05:
-                st.success("✅ Series is **STATIONARY** (p-value < 0.05)")
-                st.info("Series is ready for ARIMA/SARIMA modeling")
+                st.success("✅ Log series is **STATIONARY** (p-value < 0.05) — no differencing needed (d=0)")
             else:
-                st.warning("⚠️ Series is **NON-STATIONARY** (p-value ≥ 0.05)")
-                st.info("May need differencing before applying ARIMA")
+                st.warning("⚠️ Log series is **NON-STATIONARY** (p-value ≥ 0.05) — first differencing applied (d=1)")
+
+            # Show auto-detected seasonal period
+            detected_s = detect_seasonal_period(timeseries_log.values)
+            st.metric("Detected Seasonal Period", f"{detected_s} trading days")
         except Exception as e:
             st.error(f"Error in stationarity test: {e}")
 
@@ -963,9 +966,9 @@ elif page == "📈 Model Comparison":
 
             c1, c2 = st.columns(2)
             with c1:
-                st.metric("RMSE (log scale)", f"{rms:.6f}")
+                st.metric("RMSE ($)", f"{rms:.4f}")
             with c2:
-                st.metric("MAE (log scale)", f"{mae:.6f}")
+                st.metric("MAE ($)", f"{mae:.4f}")
             
             # Show parameters for SARIMA
             if sarima_params:
@@ -1041,15 +1044,15 @@ elif page == "📈 Model Comparison":
 
         # Best model badge
         best_model = min(rmse_scores, key=rmse_scores.get)
-        st.success(f"🏆 Best Model: **{best_model}** (RMSE log-scale: {rmse_scores[best_model]:.6f})")
+        st.success(f"🏆 Best Model: **{best_model}** (RMSE: ${rmse_scores[best_model]:.4f})")
 
         # ── RMSE leaderboard ──────────────────────────────────────────────────
         st.markdown("---")
         st.subheader("🎯 Model Leaderboard")
         leaderboard = pd.DataFrame({
             "Model": list(rmse_scores.keys()),
-            "RMSE (log)": [f"{v:.6f}" for v in rmse_scores.values()],
-        }).sort_values("RMSE (log)").reset_index(drop=True)
+            "RMSE ($)": [f"{v:.4f}" for v in rmse_scores.values()],
+        }).sort_values("RMSE ($)").reset_index(drop=True)
         leaderboard.index += 1
         st.dataframe(leaderboard, use_container_width=True)
 

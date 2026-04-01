@@ -1,351 +1,371 @@
+# ─────────────────────────────────────────────────────────────────────
+# src/models.py — Complete rewrite
+#
+# KEY DESIGN DECISIONS
+# ─────────────────────────────────────────────────────────────────────
+# 1. WALK-FORWARD (one-step-ahead) prediction for Auto ARIMA & SARIMA.
+#    Multi-step ARIMA forecasts decay to a flat line after max(p,q)
+#    steps because AR/MA memory decays as phi^h.  Walk-forward updates
+#    the model with each actual observation via pmdarima .update(),
+#    keeping forecasts responsive over any horizon.
+#
+# 2. SEASONAL PERIOD detected via scipy.signal.periodogram evaluated
+#    at candidate periods {5, 10, 21, 63} (weekly, fortnightly,
+#    monthly, quarterly trading cycles).  Falls back to 5 (weekly).
+#
+# 3. AUTO_ARIMA: d=None (let pmdarima decide), max_p=5, max_q=5,
+#    max_order=8, stepwise=True, information_criterion='aic'.
+#
+# 4. SARIMA: non-seasonal (p,d,q) from auto_arima(seasonal=False);
+#    seasonal order fixed at (1, 0, 1, s) with D=0 to prevent the
+#    double-differencing collapse that kills forecasts.
+#
+# 5. MOVING AVERAGE: trailing 30-day window mean. No recursive feedback.
+#
+# 6. METRICS computed in original dollar space via exp() before RMSE/MAE.
+#
+# 7. INTERFACE: functions receive log-transformed DataFrames from
+#    app.py and return log-space predictions. app.py applies exp().
+# ─────────────────────────────────────────────────────────────────────
+
 import numpy as np
 import pandas as pd
-from pmdarima.arima import auto_arima
-from statsmodels.tsa.statespace.sarimax import SARIMAX
-from statsmodels.graphics.tsaplots import plot_acf, plot_pacf
+from pmdarima.arima import auto_arima, ARIMA as PmdARIMA
 from statsmodels.tsa.stattools import acf, pacf, adfuller
-import matplotlib.pyplot as plt
+from scipy.signal import periodogram
+import warnings
 
-def train_historic_mean(train_set, valid_set):
+warnings.filterwarnings('ignore')
+
+
+# ── Helpers ──────────────────────────────────────────────────────────
+
+def _metrics_in_price_space(valid_log, preds_log):
+    """RMSE and MAE in original dollar space."""
+    actual = np.exp(np.asarray(valid_log, dtype=np.float64))
+    predicted = np.exp(np.asarray(preds_log, dtype=np.float64))
+    residuals = actual - predicted
+    rmse = float(np.sqrt(np.mean(residuals ** 2)))
+    mae = float(np.mean(np.abs(residuals)))
+    return rmse, mae
+
+
+def _fallback_mean_forecast(train_log, n_steps):
+    """Emergency fallback: constant forecast at training mean."""
+    return [float(np.mean(train_log))] * n_steps
+
+
+# ── Seasonal Period Detection ────────────────────────────────────────
+
+def detect_seasonal_period(timeseries):
     """
-    Predicts the historical mean of the training set for every validation step.
-    Expects log-transformed prices in the 'Open' column (consistent with the
-    main workflow that applies np.log() before calling this function).
+    Auto-detect dominant seasonal period via spectral analysis.
+
+    Evaluates a periodogram of the first-differenced series at candidate
+    periods {5, 10, 21, 63} and picks the one with highest spectral
+    power.  Returns 5 (weekly) if no clear dominant period is found.
+
+    Parameters
+    ----------
+    timeseries : array-like
+        Log-transformed price series.
+
+    Returns
+    -------
+    int
+        Detected seasonal period in trading days.
     """
-    mean_price = train_set['Open'].mean()
-    preds_hm = [mean_price] * len(valid_set)
+    ts = np.asarray(timeseries, dtype=np.float64)
+    ts_diff = np.diff(ts)
 
-    rms_hm = np.sqrt(np.mean(np.power((np.array(valid_set['Open']) - preds_hm), 2)))
-    mae_hm = np.mean(np.abs(np.array(valid_set['Open']) - preds_hm))
+    if len(ts_diff) < 126:
+        return 5
 
-    return preds_hm, rms_hm, mae_hm
+    freqs, power = periodogram(ts_diff, detrend='linear')
 
+    candidates = [5, 10, 21, 63]
+    scores = {}
+    for period in candidates:
+        target = 1.0 / period
+        idx = int(np.argmin(np.abs(freqs - target)))
+        scores[period] = float(power[idx])
 
-def train_seasonal_naive(train_set, valid_set, season_length=5):
-    """
-    Seasonal Naive model: each forecast equals the observation from one season ago.
-    Default season_length=5 represents one trading week.
-    Operates on log-transformed prices (consistent with the main workflow).
-    """
-    # Build a rolling buffer: start with training values, fill validation slots as we predict
-    history = list(train_set['Open'].values)
-    preds_sn = []
+    vals = list(scores.values())
+    hi, lo = max(vals), min(vals)
+    if hi == 0 or (hi - lo) / hi < 0.20:
+        return 5
 
-    for i in range(len(valid_set)):
-        lag_idx = len(history) - season_length
-        if lag_idx >= 0:
-            preds_sn.append(history[lag_idx])
-        else:
-            preds_sn.append(train_set['Open'].mean())
-        # Append the prediction so subsequent steps can reference it as a lag
-        history.append(preds_sn[-1])
-
-    rms_sn = np.sqrt(np.mean(np.power((np.array(valid_set['Open']) - preds_sn), 2)))
-    mae_sn = np.mean(np.abs(np.array(valid_set['Open']) - preds_sn))
-
-    return preds_sn, rms_sn, mae_sn
+    return max(scores, key=scores.get)
 
 
-def train_moving_average(train_set, valid_set):
-    """
-    Trains a simple Moving Average model.
-    """
-    preds_ma = []
-    
-    # Simple moving average over the trained set
-    for i in range(len(valid_set)):
-        # Getting the sum of last elements matching validation set length
-        last_train_elements = train_set['Open'].iloc[-len(valid_set) + i:].sum() if len(train_set) >= len(valid_set) else train_set['Open'].sum()
-        a = last_train_elements + sum(preds_ma)
-        b = a / len(valid_set)
-        preds_ma.append(b)
-        
-    rms_ma = np.sqrt(np.mean(np.power((np.array(valid_set['Open']) - preds_ma), 2)))
-    mae_ma = np.mean(np.abs(np.array(valid_set['Open']) - preds_ma))
-    
-    return preds_ma, rms_ma, mae_ma
-
-def train_auto_arima(train_set, valid_set):
-    """
-    Trains an Auto ARIMA model using pmdarima to automatically find optimal parameters.
-    """
-    model_arima = auto_arima(
-        train_set['Open'], 
-        start_p=0, start_q=0, 
-        max_p=3, max_q=3, 
-        seasonal=False, d=1, 
-        trace=False, 
-        error_action='ignore', 
-        suppress_warnings=True
-    )
-    
-    forecast_arima = model_arima.predict(n_periods=len(valid_set))
-    
-    rms_arima = np.sqrt(np.mean(np.power((np.array(valid_set['Open']) - forecast_arima), 2)))
-    mae_arima = np.mean(np.abs(np.array(valid_set['Open']) - forecast_arima))
-    
-    return forecast_arima, rms_arima, mae_arima
+# ── ACF / PACF Parameter Determination ──────────────────────────────
 
 def determine_arima_parameters(timeseries, adf_pvalue=None):
     """
-    Determine ARIMA parameters (p, d, q) using ACF and PACF analysis.
-    
-    Parameters:
-    - timeseries: Log-transformed, differenced time series data
-    - adf_pvalue: p-value from ADF test to determine differencing (d)
-    
-    Returns:
-    - (p, d, q): ARIMA order parameters
+    Determine ARIMA (p, d, q) from ACF/PACF significance.
+
+    Parameters
+    ----------
+    timeseries : array-like or pd.Series
+        Log-transformed series.
+    adf_pvalue : float or None
+        p-value from a prior ADF test.  If < 0.05 -> d = 0.
+
+    Returns
+    -------
+    tuple
+        (p, d, q, pacf_values, acf_values)
     """
-    # Convert to pandas Series if it's a numpy array
-    if isinstance(timeseries, np.ndarray):
-        ts = pd.Series(timeseries)
-    else:
-        ts = timeseries
-    
-    # Determine differencing order (d)
-    if adf_pvalue is not None and adf_pvalue < 0.05:
-        d = 0  # Already stationary
-    else:
-        d = 1  # Need one level of differencing
-    
-    # Apply differencing if needed
-    if d > 0:
-        ts_diff = ts.diff().dropna()
-    else:
-        ts_diff = ts.dropna()
-    
-    # Calculate PACF and ACF
-    pacf_values = pacf(ts_diff, nlags=min(20, len(ts_diff)//2), method='ywmle')
-    acf_values = acf(ts_diff, nlags=min(20, len(ts_diff)//2))
-    
-    # Determine p from PACF (count all significant spikes)
-    # Using 95% confidence interval: ~1.96/sqrt(n)
-    confidence_interval = 1.96 / np.sqrt(len(ts_diff))
-    
-    # Use stricter threshold: 1.2x confidence interval (20% stricter)
-    # This avoids counting barely-significant spikes
-    strict_threshold = confidence_interval * 1.2
-    
-    # Find all significant lags in PACF
-    significant_pacf_lags = [i for i in range(1, len(pacf_values)) 
-                             if abs(pacf_values[i]) > strict_threshold]
-    p = max(significant_pacf_lags) if significant_pacf_lags else 0
-    p = min(p, 5)  # Cap at 5 for stability
-    
-    # Find all significant lags in ACF
-    significant_acf_lags = [i for i in range(1, len(acf_values)) 
-                            if abs(acf_values[i]) > strict_threshold]
-    q = max(significant_acf_lags) if significant_acf_lags else 0
-    q = min(q, 5)  # Cap at 5 for stability
-    
-    return p, d, q, pacf_values, acf_values
+    ts = pd.Series(timeseries) if isinstance(timeseries, np.ndarray) else timeseries
+
+    d = 0 if (adf_pvalue is not None and adf_pvalue < 0.05) else 1
+    ts_work = ts.diff().dropna() if d > 0 else ts.dropna()
+
+    nlags = min(20, len(ts_work) // 2)
+    if nlags < 1:
+        return 0, d, 0, np.array([1.0]), np.array([1.0])
+
+    pacf_vals = pacf(ts_work, nlags=nlags, method='ywmle')
+    acf_vals = acf(ts_work, nlags=nlags)
+
+    ci = 1.96 / np.sqrt(len(ts_work))
+
+    sig_p = [i for i in range(1, len(pacf_vals)) if abs(pacf_vals[i]) > ci]
+    sig_q = [i for i in range(1, len(acf_vals)) if abs(acf_vals[i]) > ci]
+
+    p = min(max(sig_p), 5) if sig_p else 0
+    q = min(max(sig_q), 5) if sig_q else 0
+
+    return p, d, q, pacf_vals, acf_vals
 
 
-def determine_seasonal_parameters(timeseries, Period=12):
+def determine_seasonal_parameters(timeseries, Period=None):
+    """Return seasonal order (P, D, Q, s).  D is always 0."""
+    if Period is None:
+        Period = detect_seasonal_period(np.asarray(timeseries))
+    return 1, 0, 1, Period
+
+
+# ── Model Functions ──────────────────────────────────────────────────
+
+def train_historic_mean(train_set, valid_set):
+    """Historic Mean baseline: constant at training-set mean."""
+    mean_val = float(train_set['Open'].mean())
+    preds = [mean_val] * len(valid_set)
+    rmse, mae = _metrics_in_price_space(valid_set['Open'].values, preds)
+    return preds, rmse, mae
+
+
+def train_seasonal_naive(train_set, valid_set, season_length=5):
+    """Seasonal Naive: each forecast equals the value from one season ago."""
+    history = list(train_set['Open'].values)
+    preds = []
+
+    for _ in range(len(valid_set)):
+        lag = len(history) - season_length
+        pred = history[lag] if lag >= 0 else float(np.mean(history))
+        preds.append(pred)
+        history.append(pred)
+
+    rmse, mae = _metrics_in_price_space(valid_set['Open'].values, preds)
+    return preds, rmse, mae
+
+
+def train_moving_average(train_set, valid_set):
+    """Trailing-window Moving Average: mean of last 30 training observations."""
+    window = min(30, len(train_set))
+    trailing_mean = float(train_set['Open'].iloc[-window:].mean())
+    preds = [trailing_mean] * len(valid_set)
+    rmse, mae = _metrics_in_price_space(valid_set['Open'].values, preds)
+    return preds, rmse, mae
+
+
+def train_auto_arima(train_set, valid_set):
     """
-    Determine SARIMA seasonal parameters (P, D, Q, s) using ACF/PACF at seasonal lags.
-    
-    Parameters:
-    - timeseries: Log-transformed time series data
-    - Period: Seasonal period (12 for monthly, 4 for quarterly, 5 for daily trading week)
-    
-    Returns:
-    - (P, D, Q, Period): SARIMA seasonal order parameters
+    Auto ARIMA with walk-forward one-step-ahead evaluation.
+
+    pmdarima selects (p, d, q) via AIC.  The model then predicts one
+    step at a time, updating its state with each actual observation so
+    forecasts track the series instead of decaying flat.
     """
-    # Convert to pandas Series if it's a numpy array
-    if isinstance(timeseries, np.ndarray):
-        ts = pd.Series(timeseries)
-    else:
-        ts = timeseries
-    
-    # For stock trading data, we typically use a shorter seasonal period
-    # 5 for weekly patterns, 20 for monthly patterns
-    if len(ts) < 50:
-        # If dataset is too small, use minimal seasonal parameters
-        return 0, 0, 0, Period
-    
-    # Apply first differencing to the original series
-    ts_diff = ts.diff().dropna()
-    
-    # Apply seasonal differencing
-    ts_seasonal_diff = ts_diff.diff(Period).dropna()
-    
-    # Check if we need seasonal differencing
+    train_log = train_set['Open'].values.astype(np.float64)
+    valid_log = valid_set['Open'].values.astype(np.float64)
+    n_valid = len(valid_log)
+
     try:
-        adf_result = adfuller(ts_seasonal_diff.values, autolag='AIC')
-        D = 1 if adf_result[1] >= 0.05 else 0
-    except:
-        D = 0
-    
-    if D > 0:
-        ts_for_seasonal = ts_seasonal_diff.values
-    else:
-        ts_for_seasonal = ts_diff.values
-    
-    # Calculate seasonal ACF and PACF at seasonal lags
-    if len(ts_for_seasonal) > Period * 2:
-        pacf_values = pacf(ts_for_seasonal, nlags=Period*2, method='ywmle')
-        acf_values = acf(ts_for_seasonal, nlags=Period*2)
-        
-        confidence_interval = 1.96 / np.sqrt(len(ts_for_seasonal))
-        
-        # Check seasonal PACF lag (at Period intervals)
-        P = 1 if abs(pacf_values[Period]) > confidence_interval else 0
-        
-        # Check seasonal ACF lag
-        Q = 1 if abs(acf_values[Period]) > confidence_interval else 0
-    else:
-        P, Q = 0, 0
-    
-    return P, D, Q, Period
+        model = auto_arima(
+            train_log,
+            start_p=1, start_q=1,
+            max_p=5, max_q=5,
+            max_order=8,
+            d=None,
+            seasonal=False,
+            stepwise=True,
+            information_criterion='aic',
+            error_action='ignore',
+            suppress_warnings=True,
+            trace=False,
+        )
+
+        preds = []
+        for i in range(n_valid):
+            fc = model.predict(n_periods=1)
+            preds.append(float(fc[0]))
+            model.update([valid_log[i]])
+
+    except Exception:
+        preds = _fallback_mean_forecast(train_log, n_valid)
+
+    rmse, mae = _metrics_in_price_space(valid_log, preds)
+    return preds, rmse, mae
 
 
 def train_sarima(train_set, valid_set, use_acf_pacf=True):
     """
-    Trains a SARIMA model using either ACF/PACF-determined parameters or defaults.
-    
-    Parameters:
-    - train_set: Training data with 'Open' column
-    - valid_set: Validation data with 'Open' column
-    - use_acf_pacf: If True, determine parameters from ACF/PACF; else use defaults
-    
-    Returns:
-    - (forecast_sarima, rms_sarima, mae_sarima, parameters_info): Predictions and metrics
+    SARIMA with auto-detected seasonal period and walk-forward
+    one-step-ahead evaluation.
+
+    Non-seasonal (p, d, q) found via auto_arima(seasonal=False).
+    Seasonal order fixed at (1, 0, 1, s) with D=0.
     """
-    if use_acf_pacf:
-        # Apply log transformation
-        log_data = np.log(train_set['Open'].values)
-        
-        # Perform ADF test to get p-value
-        adf_result = adfuller(log_data, autolag='AIC')
-        adf_pvalue = adf_result[1]
-        
-        # Determine ARIMA parameters
-        p, d, q, _, _ = determine_arima_parameters(log_data, adf_pvalue)
-        
-        # Determine seasonal parameters
-        P, D, Q, Period = determine_seasonal_parameters(log_data, Period=5)
-        
-        parameters_info = {
-            'p': p, 'd': d, 'q': q,
-            'P': P, 'D': D, 'Q': Q,
-            'seasonal_period': Period,
-            'method': 'ACF/PACF'
-        }
-    else:
-        # Use default parameters
-        p, d, q = 1, 1, 1
-        P, D, Q, Period = 1, 1, 1, 12
-        parameters_info = {
-            'p': p, 'd': d, 'q': q,
-            'P': P, 'D': D, 'Q': Q,
-            'seasonal_period': Period,
-            'method': 'Default'
-        }
-    
+    train_log = train_set['Open'].values.astype(np.float64)
+    valid_log = valid_set['Open'].values.astype(np.float64)
+    n_valid = len(valid_log)
+
     try:
-        model_sarima = SARIMAX(
-            train_set['Open'],
+        ns_model = auto_arima(
+            train_log,
+            start_p=1, start_q=1,
+            max_p=5, max_q=5,
+            max_order=8,
+            d=None,
+            seasonal=False,
+            stepwise=True,
+            information_criterion='aic',
+            error_action='ignore',
+            suppress_warnings=True,
+            trace=False,
+        )
+        p, d, q = ns_model.order
+
+        s = detect_seasonal_period(train_log)
+        P, D, Q = 1, 0, 1
+
+        sarima = PmdARIMA(
             order=(p, d, q),
-            seasonal_order=(P, D, Q, Period),
-            enforce_stationarity=False,
-            enforce_invertibility=False
+            seasonal_order=(P, D, Q, s),
+            suppress_warnings=True,
         )
-        
-        results_sarima = model_sarima.fit(disp=False, maxiter=100)
-        forecast_sarima = results_sarima.get_forecast(steps=len(valid_set)).predicted_mean.values
-    except:
-        # Fallback to default if determined parameters fail
-        model_sarima = SARIMAX(
-            train_set['Open'],
-            order=(1, 1, 1),
-            seasonal_order=(1, 1, 1, 12),
-            enforce_stationarity=False,
-            enforce_invertibility=False
-        )
-        results_sarima = model_sarima.fit(disp=False, maxiter=100)
-        forecast_sarima = results_sarima.get_forecast(steps=len(valid_set)).predicted_mean.values
-    
-    rms_sarima = np.sqrt(np.mean(np.power((np.array(valid_set['Open']) - forecast_sarima), 2)))
-    mae_sarima = np.mean(np.abs(np.array(valid_set['Open']) - forecast_sarima))
-    
-    return forecast_sarima, rms_sarima, mae_sarima, parameters_info
+        sarima.fit(train_log)
+
+        preds = []
+        for i in range(n_valid):
+            fc = sarima.predict(n_periods=1)
+            preds.append(float(fc[0]))
+            sarima.update([valid_log[i]])
+
+        params_info = {
+            'p': p, 'd': d, 'q': q,
+            'P': P, 'D': D, 'Q': Q,
+            'seasonal_period': s,
+            'method': 'Auto + Spectral',
+        }
+
+    except Exception:
+        preds = _fallback_mean_forecast(train_log, n_valid)
+        params_info = {
+            'p': 0, 'd': 0, 'q': 0,
+            'P': 0, 'D': 0, 'Q': 0,
+            'seasonal_period': 5,
+            'method': 'Fallback (expanding mean)',
+        }
+
+    rmse, mae = _metrics_in_price_space(valid_log, preds)
+    return preds, rmse, mae, params_info
+
+
+# ── Future Forecast Engine ───────────────────────────────────────────
 
 def generate_future_forecast(data, model_type, days):
     """
-    Trains on 100% of the provided data and predicts 'days' into the unknown future.
-    Automatically handles log-transforms and exponential back-transformation.
-    """
-    
-    # Work on a copy and log-transform for stability
-    train_data = data[['Open']].copy()
-    train_data['Open'] = np.log(train_data['Open'])
-    
-    if model_type == "Auto ARIMA":
-        model_arima = auto_arima(
-            train_data['Open'], 
-            start_p=0, start_q=0, 
-            max_p=3, max_q=3, 
-            seasonal=False, d=1, 
-            trace=False, 
-            error_action='ignore', 
-            suppress_warnings=True
-        )
-        forecast_log = model_arima.predict(n_periods=days)
-    elif model_type == "SARIMA":
-        # Determine parameters from ACF/PACF
-        log_values = train_data['Open'].values
-        adf_result = adfuller(log_values, autolag='AIC')
-        adf_pvalue = adf_result[1]
-        
-        p, d, q, _, _ = determine_arima_parameters(log_values, adf_pvalue)
-        P, D, Q, Period = determine_seasonal_parameters(log_values, Period=5)
-        
-        try:
-            model_sarima = SARIMAX(
-                train_data['Open'],
-                order=(p, d, q),
-                seasonal_order=(P, D, Q, Period),
-                enforce_stationarity=False,
-                enforce_invertibility=False
-            )
-            results = model_sarima.fit(disp=False, maxiter=100)
-            forecast_log = results.get_forecast(steps=days).predicted_mean
-        except:
-            # Fallback to default
-            model_sarima = SARIMAX(
-                train_data['Open'],
-                order=(1, 1, 1),
-                seasonal_order=(1, 1, 1, 12),
-                enforce_stationarity=False,
-                enforce_invertibility=False
-            )
-            results = model_sarima.fit(disp=False, maxiter=100)
-            forecast_log = results.get_forecast(steps=days).predicted_mean
-    elif model_type == "Historic Mean":
-        mean_val = train_data['Open'].mean()
-        forecast_log = pd.Series([mean_val] * days)
-    elif model_type == "Seasonal Naive":
-        season_length = 5
-        last_season = train_data['Open'].iloc[-season_length:].values
-        repeated = np.tile(last_season, (days // season_length) + 1)[:days]
-        forecast_log = pd.Series(repeated)
-    else:
-        # Fallback for Simple Moving Average: flat line at last known log-price
-        last_val = train_data['Open'].iloc[-1]
-        forecast_log = pd.Series([last_val] * days)
+    Train on 100% of data and project ``days`` business days forward.
+    Returns actual prices (not log).
 
-    # Convert back to actual true prices
-    forecast_prices = np.exp(forecast_log)
-    
-    # Generate future business days
+    Parameters
+    ----------
+    data : pd.DataFrame
+        Raw (non-log) DataFrame with 'Open' column, date-indexed.
+    model_type : str
+        One of the five model names.
+    days : int
+        Future business days to forecast (1-30).
+
+    Returns
+    -------
+    pd.Series
+        Forecast prices indexed by future business dates.
+    """
+    prices = pd.to_numeric(data['Open'], errors='coerce').dropna()
+    train_log = np.log(prices.values.astype(np.float64))
+
+    try:
+        if model_type == "Auto ARIMA":
+            model = auto_arima(
+                train_log,
+                start_p=1, start_q=1,
+                max_p=5, max_q=5, max_order=8,
+                d=None, seasonal=False,
+                stepwise=True,
+                information_criterion='aic',
+                error_action='ignore',
+                suppress_warnings=True,
+            )
+            forecast_log = model.predict(n_periods=days)
+
+        elif model_type == "SARIMA":
+            s = detect_seasonal_period(train_log)
+            ns = auto_arima(
+                train_log, seasonal=False, d=None,
+                start_p=1, start_q=1,
+                max_p=5, max_q=5, max_order=8,
+                stepwise=True, error_action='ignore',
+                suppress_warnings=True,
+            )
+            p, d, q = ns.order
+            sarima = PmdARIMA(
+                order=(p, d, q),
+                seasonal_order=(1, 0, 1, s),
+                suppress_warnings=True,
+            )
+            sarima.fit(train_log)
+            forecast_log = sarima.predict(n_periods=days)
+
+        elif model_type == "Historic Mean":
+            forecast_log = np.full(days, np.mean(train_log))
+
+        elif model_type == "Seasonal Naive":
+            s = detect_seasonal_period(train_log)
+            last_season = train_log[-s:]
+            forecast_log = np.tile(last_season, (days // s) + 1)[:days]
+
+        else:  # Moving Average / fallback
+            window = min(30, len(train_log))
+            forecast_log = np.full(days, np.mean(train_log[-window:]))
+
+    except Exception:
+        forecast_log = np.full(days, np.mean(train_log))
+
+    forecast_prices = pd.Series(np.exp(forecast_log))
+
     last_date = data.index[-1]
     if isinstance(last_date, pd.Timestamp):
-        future_dates = pd.date_range(start=last_date + pd.Timedelta(days=1), periods=days, freq='B')
+        future_dates = pd.date_range(
+            start=last_date + pd.Timedelta(days=1),
+            periods=days,
+            freq='B',
+        )
     else:
         future_dates = np.arange(len(data), len(data) + days)
-        
-    # Ensure it's a cleanly indexed pandas Series
+
     forecast_prices.index = future_dates
     return forecast_prices

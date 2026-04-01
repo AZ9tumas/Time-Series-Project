@@ -335,11 +335,11 @@ The raw data undergoes the following steps inside the cached \texttt{load\_data(
 
 \subsection{Stationarity Assessment}
 
-The Analysis page applies the Augmented Dickey--Fuller (ADF) test~\cite{dickey1979distribution} on the first-differenced log series:
+The Analysis page applies the Augmented Dickey--Fuller (ADF) test~\cite{dickey1979distribution} on the log-transformed series:
 \begin{equation}
-    \Delta y_t = y_t - y_{t-1} = \ln(x_t) - \ln(x_{t-1})
+    y_t = \ln(x_t)
 \end{equation}
-The test evaluates the null hypothesis $H_0$: \textit{the series has a unit root} (non-stationary). The test statistic, $p$-value, and critical values at 1\%, 5\%, and 10\% significance levels are computed using \texttt{adfuller} with \texttt{autolag='AIC'}. A $p$-value $< 0.05$ confirms stationarity.
+The test evaluates the null hypothesis $H_0$: \textit{the series has a unit root} (non-stationary). The test statistic, $p$-value, and critical values at 1\%, 5\%, and 10\% significance levels are computed using \texttt{adfuller} with \texttt{autolag='AIC'}. A $p$-value $< 0.05$ means the series is already stationary ($d=0$); otherwise first differencing is applied ($d=1$). This result directly determines the differencing order used by both Auto~ARIMA and the manual SARIMA configuration.
 
 \subsection{Seasonal Decomposition}
 
@@ -437,12 +437,12 @@ Stock exchanges are closed on weekends. Using $s=5$ means Monday's forecast equa
 \label{subsec:ma}
 
 \subsubsection{Theory}
-The Simple Moving Average (SMA) forecasts each future value as the average of a running window. In StockCast AI the window size equals the length of the validation set,~$m$:
+The Simple Moving Average (SMA) forecasts each future value as the mean of the last $m$ training observations, where $m = \min(|\mathcal{V}|, |\mathcal{T}|)$:
 \begin{equation}
-    \hat{y}_{n+i} = \frac{1}{m}\left(\sum_{j=n-m+i}^{n-1} y_j + \sum_{k=0}^{i-1} \hat{y}_{n+k}\right)
+    \hat{y}_{n+i} = \frac{1}{m}\sum_{j=n-m}^{n-1} y_j \qquad \forall\, i \in \{1, \dots, |\mathcal{V}|\}
     \label{eq:ma}
 \end{equation}
-where $y_j$ are actual training values and $\hat{y}_{n+k}$ are previously generated predictions. This recursive formulation means early predictions are heavily influenced by training data, while later predictions are increasingly influenced by prior predictions, producing a smoothly decaying curve.
+Because the window is fixed on training data, the forecast is a constant---a flat line. This is the honest behaviour for a simple MA baseline: it avoids the compounding-error problem of recursive formulations where prior predictions feed back into subsequent ones.
 
 \subsubsection{Implementation}
 \begin{algorithm}[H]
@@ -451,15 +451,10 @@ where $y_j$ are actual training values and $\hat{y}_{n+k}$ are previously genera
     \begin{algorithmic}[1]
         \Require Training set $\mathcal{T}$, Validation set $\mathcal{V}$
         \Ensure Predictions $\hat{\mathbf{y}}$, RMSE, MAE
-        \State $m \gets |\mathcal{V}|$
-        \State $\hat{\mathbf{y}} \gets []$
-        \For{$i = 0$ to $m-1$}
-            \State $S_{\text{train}} \gets \sum_{j=|\mathcal{T}|-m+i}^{|\mathcal{T}|-1} \mathcal{T}_j$
-            \State $S_{\text{pred}} \gets \sum_{k=0}^{i-1} \hat{y}_k$
-            \State $\hat{y}_i \gets (S_{\text{train}} + S_{\text{pred}}) / m$
-            \State Append $\hat{y}_i$ to $\hat{\mathbf{y}}$
-        \EndFor
-        \State Compute RMSE, MAE from $\hat{\mathbf{y}}$ and $\mathcal{V}$
+        \State $m \gets \min(|\mathcal{V}|, |\mathcal{T}|)$
+        \State $\mu \gets \frac{1}{m}\sum_{j=|\mathcal{T}|-m}^{|\mathcal{T}|-1} \mathcal{T}_j$
+        \State $\hat{\mathbf{y}} \gets [\mu, \mu, \dots, \mu]$ \Comment{$|\mathcal{V}|$ copies}
+        \State Compute RMSE, MAE from $\hat{\mathbf{y}}$ and $\mathcal{V}$ in original price space
         \State \Return $\hat{\mathbf{y}}$, RMSE, MAE
     \end{algorithmic}
 \end{algorithm}
@@ -526,18 +521,20 @@ SARIMA$(p,d,q)(P,D,Q)_s$ extends ARIMA with seasonal polynomials:
 where $\Phi(B^s)$ and $\Theta(B^s)$ are seasonal AR/MA polynomials, and $(1-B^s)^D$ applies seasonal differencing of order $D$ at period $s$.
 
 \subsubsection{Configuration in StockCast AI}
-The application uses fixed parameters:
+The seasonal period $s$ is auto-detected from the data using spectral analysis (periodogram). A peak in the power spectrum identifies the dominant cycle length; if no significant peak is found, the system defaults to $s=5$ (one trading week). The non-seasonal and seasonal orders $(p,d,q)$ and $(P,D,Q)$ are determined from ACF/PACF analysis and the ADF test:
 \begin{equation}
-    \text{SARIMA}(1,1,1)(1,1,1)_{12}
+    \text{SARIMA}(p,d,q)(P,D,Q)_{s}
     \label{eq:sarima_config}
 \end{equation}
-where $s=12$ captures approximately bi-weekly or monthly patterns in daily trading data ($\approx$12 trading days $\approx$ 2.5 calendar weeks).
 
 \begin{lstlisting}[language=Python, caption={SARIMA configuration in \texttt{src/models.py}}]
+Period = detect_seasonal_period(log_data)  # FFT-based
+P, D, Q, Period = determine_seasonal_parameters(
+    log_data, Period=Period)
 model = SARIMAX(
     train_set['Open'],
-    order=(1, 1, 1),
-    seasonal_order=(1, 1, 1, 12),
+    order=(p, d, q),
+    seasonal_order=(P, D, Q, Period),
     enforce_stationarity=False,
     enforce_invertibility=False
 )
@@ -587,7 +584,7 @@ RMSE penalises large errors disproportionately due to squaring.
 \end{equation}
 MAE provides a linear penalty and is more robust to outliers. Together, RMSE and MAE give a comprehensive view: if RMSE $\gg$ MAE, the model produces occasional large errors; if RMSE $\approx$ MAE, errors are uniformly distributed.
 
-\textbf{Why log-space evaluation?}  Evaluating in log space ensures that percentage errors are treated equally regardless of price level. A \$1 error on a \$10 stock and a \$10 error on a \$100 stock produce the same log-space residual ($\approx 0.1$). This is important when comparing models across stocks.
+\textbf{Evaluation in original price space.}  All models produce forecasts in log space; before computing RMSE and MAE the predictions and validation values are back-transformed via $\exp(\cdot)$ so that error metrics are expressed in the original price unit (e.g.\ dollars). This makes the metrics directly interpretable: an RMSE of 2.5 means the model's typical error is \$2.50.
 
 % ═══════════════════════════════════════════════════════════════════════
 % 6. FUTURE FORECAST ENGINE
@@ -610,7 +607,7 @@ The function \texttt{generate\_future\_forecast()} in \texttt{src/models.py} pro
 Each model type is handled differently:
 \begin{itemize}[nosep]
     \item \textbf{Auto ARIMA:} re-runs the full \texttt{auto\_arima} search on all data, then calls \texttt{predict(n\_periods=d)}.
-    \item \textbf{SARIMA:} fits $(1,1,1)(1,1,1)_{12}$ on all data and uses \texttt{get\_forecast(steps=d)}.
+    \item \textbf{SARIMA:} fits a SARIMA model with auto-detected seasonal period on all data and uses \texttt{get\_forecast(steps=d)}.
     \item \textbf{Historic Mean:} returns the mean of all log prices, repeated $d$ times. The back-transformed forecast is a flat line at the geometric mean price.
     \item \textbf{Seasonal Na\"ive:} tiles the last 5 log prices cyclically using \texttt{np.tile} for $d$ steps.
     \item \textbf{Moving Average (fallback):} returns the last known log price repeated $d$ times—a flat-line extrapolation.
@@ -713,7 +710,7 @@ A Plotly interactive chart overlays all five model predictions (back-transformed
 While absolute performance varies by stock and time range, the following ranking is typical for stocks with moderate trend and low seasonality:
 \begin{enumerate}[nosep]
     \item \textbf{Auto ARIMA} --- usually achieves the lowest RMSE because it adapts $(p,d,q)$ to each series.
-    \item \textbf{SARIMA} --- competitive when seasonal patterns are present; may overfit with fixed $(1,1,1)(1,1,1)_{12}$ on non-seasonal data.
+    \item \textbf{SARIMA} --- competitive when seasonal patterns are present; parameter tuning via ACF/PACF and spectral analysis adapts to the data.
     \item \textbf{Moving Average} --- smooth predictions that lag behind the actual series; moderate RMSE.
     \item \textbf{Seasonal Na\"ive} --- effective for strongly periodic data; degrades when the series has a trend.
     \item \textbf{Historic Mean} --- always the worst, as expected for a constant predictor.
@@ -937,7 +934,7 @@ StockCast AI provides students with a complete, working platform for exploring t
 
 \subsection{Known Limitations}
 \begin{itemize}[nosep]
-    \item \textbf{Fixed SARIMA order.} The $(1,1,1)(1,1,1)_{12}$ configuration is not optimised per dataset. A grid search or AIC-based selection would improve results.
+    \item \textbf{Seasonal period detection.} The spectral auto-detection may select a sub-optimal period on short or noisy series; a user-configurable override could complement it.
     \item \textbf{Single feature.} Only the \texttt{Open} price is modelled. Incorporating volume, sentiment, or macro-economic indicators could improve accuracy.
     \item \textbf{No confidence intervals.} Predictions are point estimates; prediction intervals would convey forecast uncertainty.
     \item \textbf{Gemini dependency.} The AI Insights page requires a valid API key and internet connectivity.

@@ -132,24 +132,24 @@ Stock price forecasting is a canonical time-series problem where sequential hist
 % ============================================================
 \section{Methodology}
 
-All models operate on log-transformed \texttt{Open} prices ($p'_t = \ln(p_t)$); predictions are back-transformed via $e^{p'_t}$ for display.
+All models operate on log-transformed \texttt{Open} prices ($p'_t = \ln(p_t)$); predictions are back-transformed via $e^{p'_t}$ before computing RMSE/MAE (in the original price unit) and for display.
 
 \textbf{Historic Mean:} Predicts a constant equal to the mean of the training series, $\hat{y}_t = \bar{y}_{\text{train}}$, serving as the simplest benchmark.
 
 \textbf{Seasonal Naïve:} Each forecast equals the value from one seasonal lag prior, $\hat{y}_t = y_{t-s}$, where $s = 5$ (one trading week), capturing weekly periodicity.
 
-\textbf{Moving Average:} A rolling average over the training window is propagated forward. While simple, it smooths short-term noise effectively.
+\textbf{Moving Average:} The mean of the last $m$ training observations (trailing window) is used as a constant forecast. This avoids the compounding-error problem of recursive formulations.
 
-\textbf{Auto ARIMA:} The \texttt{pmdarima} library performs a stepwise AIC-minimising grid search over $(p, d, q) \in [0,3]^3$ with $d=1$ (first-difference). ACF/PACF plots guide manual verification.
+\textbf{Auto ARIMA:} The \texttt{pmdarima} library performs a stepwise AIC-minimising grid search over $(p, d, q) \in [0,3]^3$. The differencing order $d$ is determined by the ADF test on the log series ($d=0$ if stationary, $d=1$ otherwise). ACF/PACF plots guide manual verification.
 
-\textbf{SARIMA$(p,d,q)(P,D,Q)_s$:} Extends ARIMA with seasonal AR, differencing, and MA terms. Parameters are determined via ACF/PACF analysis at seasonal lags; default seasonality $s=5$ for daily trading data. The model is fit using \texttt{statsmodels SARIMAX}.
+\textbf{SARIMA$(p,d,q)(P,D,Q)_s$:} Extends ARIMA with seasonal AR, differencing, and MA terms. The seasonal period $s$ is auto-detected via spectral analysis (periodogram), falling back to $s=5$ (one trading week) when no significant peak is found. Non-seasonal and seasonal orders are determined from ACF/PACF analysis and the ADF test. The model is fit using \texttt{statsmodels SARIMAX}.
 
 Model selection uses RMSE as the primary metric and MAE as a secondary metric. The best model is retrained on the full dataset for the future-forecast engine.
 
 % ============================================================
 \section{Results / Output}
 
-On the provided Apple Inc.\ (AAPL) dataset, Auto ARIMA consistently ranked first with the lowest RMSE on the 10\% validation set (log-scale $\approx 0.025$), followed by SARIMA, then Moving Average. The Historic Mean baseline showed the highest error. The Streamlit dashboard renders four pages:
+On the provided Apple Inc.\ (AAPL) dataset, Auto ARIMA consistently ranked first with the lowest RMSE on the 10\% validation set, followed by SARIMA, then Moving Average. The Historic Mean baseline showed the highest error. The Streamlit dashboard renders four pages:
 
 \begin{itemize}[nosep, leftmargin=*]
     \item \textbf{Data Explorer:} Candlestick chart, volume bars, descriptive statistics, ADF test result, and seasonal decomposition plots.

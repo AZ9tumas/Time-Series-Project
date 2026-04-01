@@ -89,13 +89,15 @@ cd Time-Series-Project
 
 ```bash
 # Windows
-python -m venv venv
-venv\Scripts\activate
+python -m venv .venv
+.venv\Scripts\activate
 
 # macOS/Linux
 python3 -m venv venv
 source venv/bin/activate
 ```
+
+If both `.venv` and `venv` exist in the project, use `.venv`. This workspace is configured to use `.venv`, and an older `venv` can contain stale binary packages on Windows.
 
 ### Step 3: Install Dependencies
 

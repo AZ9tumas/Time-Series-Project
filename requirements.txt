@@ -2,6 +2,7 @@ numpy
 pandas
 matplotlib
 seaborn
+scipy
 statsmodels
 pmdarima
 scikit-learn
