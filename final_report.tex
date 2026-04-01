@@ -1,0 +1,181 @@
+% ============================================================
+% PROJECT REPORT — StockCast AI
+% Follows prescribed 2–3 page template
+% ============================================================
+\documentclass[12pt, a4paper]{article}
+
+% ---- Packages ----
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning}
+\usepackage{parskip}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+
+% ---- Section formatting ----
+\titleformat{\section}{\bfseries\large}{\thesection.}{0.5em}{}
+\titlespacing{\section}{0pt}{8pt}{4pt}
+
+% ---- Header/Footer ----
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{\small StockCast AI — Project Report}
+\lhead{\small Time Series Analysis Project}
+\cfoot{\thepage}
+
+% ---- TikZ styles for flowchart ----
+\tikzset{
+    block/.style={rectangle, rounded corners=4pt, draw=black!70,
+        fill=blue!8, minimum width=3.5cm, minimum height=0.65cm,
+        text centered, align=center, font=\small},
+    decision/.style={diamond, draw=black!70, fill=orange!10,
+        minimum width=2cm, minimum height=0.65cm,
+        text centered, font=\scriptsize, aspect=2.5},
+    arrow/.style={->, >=Stealth, thick},
+}
+
+% ============================================================
+\begin{document}
+
+% ---- Title ----
+\begin{center}
+    {\LARGE\bfseries PROJECT REPORT}\\[12pt]
+    \textbf{Project Title:} StockCast AI — Stock Price Forecasting Using Time Series Models and Google Gemini Intelligence
+\end{center}
+
+\vspace{6pt}
+
+% ---- Group Member Details ----
+\textbf{Group Member Details:}
+
+\vspace{4pt}
+\begin{tabular}{|c|p{7cm}|c|}
+    \hline
+    \textbf{S.No} & \textbf{Name} & \textbf{Roll No} \\
+    \hline
+    1 & Rounak Das \textit{(Leader)} & 20243585 \\
+    \hline
+    2 & Raghav Bansal & 20243538 \\
+    \hline
+    3 & Rudraksh Mall & 20243242 \\
+    \hline
+    4 & Rajeev Dixit & 20243230 \\
+    \hline
+    5 & Sahil Barne & 20243246 \\
+    \hline
+\end{tabular}
+
+\vspace{8pt}
+\textbf{GitHub/Online Platform Link for the Project:}\\
+\url{https://github.com/AZ9tumas/Time-Series-Project}
+
+\vspace{4pt}\hrule\vspace{6pt}
+
+% ============================================================
+\section{Abstract}
+
+StockCast AI is a Streamlit-based web application that forecasts equity prices using five classical time-series models: Historic Mean, Seasonal Naïve, Moving Average, Auto ARIMA, and SARIMA. Live data is ingested through the \texttt{yfinance} API; a 90/10 train–validation split on log-transformed opening prices is used for model evaluation. The best-performing model (by RMSE) retrains on the full dataset to project prices up to 30 business days ahead. Google Gemini provides AI-generated narrative analysis covering momentum, risk, and recommendations. The dashboard renders on a lightweight Tokyo Night dark theme.
+
+% ============================================================
+\section{Introduction}
+
+Stock price forecasting is a canonical time-series problem where sequential historical data is used to infer future price trends. Purely statistical models remain valuable baselines because they are interpretable and computationally inexpensive. StockCast AI consolidates five such models in a single interactive platform, allowing direct comparison against the same dataset. Users can load any global ticker (NASDAQ, NYSE, NSE, BSE, LSE) either via live API fetch or CSV upload. A four-page dashboard guides the user from raw data exploration through model training, leaderboard comparison, and forward projection, culminating in an AI-generated investment analysis powered by Google Gemini.
+
+% ============================================================
+\section{Objectives}
+
+\begin{enumerate}[nosep, leftmargin=*]
+    \item Implement five forecasting models: \textbf{Historic Mean, Seasonal Naïve, Moving Average, Auto ARIMA, and SARIMA.}
+    \item Apply \textit{log-transformation} and \textbf{Augmented Dickey – Fuller} stationarity testing as preprocessing steps.
+    \item Evaluate models on a held-out \textbf{10\% validation split using RMSE and MAE}; rank results in an automated leaderboard.
+    \item Provide a future-forecast engine that retrains the best model on 100\% of data and projects prices for a user-defined horizon of up to 30 business days.
+    \item Integrate \textbf{Google Gemini LLM} to translate quantitative results into plain-language investment analysis.
+\end{enumerate}
+
+% ============================================================
+\section{Flowchart}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.55cm and 1.8cm]
+    \node[block] (start)    {User Input (Ticker / CSV)};
+    \node[block, below=of start] (fetch)   {Fetch / Load Data (yfinance / CSV)};
+    \node[block, below=of fetch] (prep)    {Preprocessing: Log-Transform, ADF Test};
+    \node[block, below=of prep]  (split)   {90/10 Train--Validation Split};
+    \node[block, below=of split] (train)   {Train 5 Models (HM, SN, MA, ARIMA, SARIMA)};
+    \node[block, below=of train] (eval)    {Evaluate: RMSE \& MAE, Leaderboard Ranking};
+    \node[block, below=of eval]  (best)    {Select Best Model};
+    \node[block, below=of best]  (future)  {Future Forecast (Retrain on Full Data)};
+    \node[block, below=of future](gemini)  {Google Gemini Analysis};
+    \node[block, below=of gemini](out)     {Display Results \& Plots};
+
+    \draw[arrow] (start)  -- (fetch);
+    \draw[arrow] (fetch)  -- (prep);
+    \draw[arrow] (prep)   -- (split);
+    \draw[arrow] (split)  -- (train);
+    \draw[arrow] (train)  -- (eval);
+    \draw[arrow] (eval)   -- (best);
+    \draw[arrow] (best)   -- (future);
+    \draw[arrow] (future) -- (gemini);
+    \draw[arrow] (gemini) -- (out);
+\end{tikzpicture}
+\end{center}
+
+% ============================================================
+\section{Methodology}
+
+All models operate on log-transformed \texttt{Open} prices ($p'_t = \ln(p_t)$); predictions are back-transformed via $e^{p'_t}$ for display.
+
+\textbf{Historic Mean:} Predicts a constant equal to the mean of the training series, $\hat{y}_t = \bar{y}_{\text{train}}$, serving as the simplest benchmark.
+
+\textbf{Seasonal Naïve:} Each forecast equals the value from one seasonal lag prior, $\hat{y}_t = y_{t-s}$, where $s = 5$ (one trading week), capturing weekly periodicity.
+
+\textbf{Moving Average:} A rolling average over the training window is propagated forward. While simple, it smooths short-term noise effectively.
+
+\textbf{Auto ARIMA:} The \texttt{pmdarima} library performs a stepwise AIC-minimising grid search over $(p, d, q) \in [0,3]^3$ with $d=1$ (first-difference). ACF/PACF plots guide manual verification.
+
+\textbf{SARIMA$(p,d,q)(P,D,Q)_s$:} Extends ARIMA with seasonal AR, differencing, and MA terms. Parameters are determined via ACF/PACF analysis at seasonal lags; default seasonality $s=5$ for daily trading data. The model is fit using \texttt{statsmodels SARIMAX}.
+
+Model selection uses RMSE as the primary metric and MAE as a secondary metric. The best model is retrained on the full dataset for the future-forecast engine.
+
+% ============================================================
+\section{Results / Output}
+
+On the provided Apple Inc.\ (AAPL) dataset, Auto ARIMA consistently ranked first with the lowest RMSE on the 10\% validation set (log-scale $\approx 0.025$), followed by SARIMA, then Moving Average. The Historic Mean baseline showed the highest error. The Streamlit dashboard renders four pages:
+
+\begin{itemize}[nosep, leftmargin=*]
+    \item \textbf{Data Explorer:} Candlestick chart, volume bars, descriptive statistics, ADF test result, and seasonal decomposition plots.
+    \item \textbf{Model Training:} Side-by-side plots of actual vs.\ predicted prices for each model; RMSE/MAE metrics displayed per model.
+    \item \textbf{Leaderboard:} Ranked comparison table; the best model is highlighted and used for forward projection.
+    \item \textbf{Gemini AI Analysis:} LLM-generated investment report covering trend, volatility, momentum, risk assessment, and recommendations.
+\end{itemize}
+
+The future-forecast tab displays projected prices with confidence bands for up to 30 business days, rendered with Plotly interactive charts.
+
+% ============================================================
+\section{Conclusion}
+
+StockCast AI demonstrates that classical statistical models, when combined with proper preprocessing (log-transformation, stationarity testing) and a well-structured evaluation pipeline, form a robust and interpretable forecasting toolkit. Auto ARIMA and SARIMA outperformed simpler baselines (Historic Mean, Seasonal Naïve, Moving Average) on the AAPL dataset, justifying the additional model complexity. The integration of Google Gemini adds qualitative context that pure statistical output cannot provide. Future work could extend the platform with deep-learning models (LSTM, Transformer), multi-variate inputs (volume, macro-economic indicators), and portfolio-level signal aggregation.
+
+% ============================================================
+\section{References}
+
+\begin{enumerate}[nosep, leftmargin=*]
+    \item G.~E.~P. Box, G.~M. Jenkins, G.~C. Reinsel, and G.~M. Ljung, \textit{Time Series Analysis: Forecasting and Control}, 5th ed. Wiley, 2015.
+    \item R.~J. Hyndman and G.~Athanasopoulos, \textit{Forecasting: Principles and Practice}, 3rd ed. OTexts, 2021. \url{https://otexts.com/fpp3/}
+    \item T.~G. Smith \textit{et al.}, \textit{pmdarima: ARIMA Estimators for Python}, 2020. \url{http://www.alkaline-ml.com/pmdarima}
+    \item D.~A. Dickey and W.~A. Fuller, ``Distribution of the estimators for autoregressive time series with a unit root,'' \textit{J.\ Am.\ Stat.\ Assoc.}, vol.\ 74, pp.\ 427–431, 1979.
+    \item Google DeepMind, ``Gemini: A Family of Highly Capable Multimodal Models,'' Technical Report, 2024. \url{https://deepmind.google/technologies/gemini/}
+    \item Streamlit Inc., \textit{Streamlit Documentation}, 2024. \url{https://docs.streamlit.io}
+    \item R.\ Randle, \textit{yfinance: Yahoo! Finance market data downloader}, 2024. \url{https://github.com/ranaroussi/yfinance}
+\end{enumerate}
+
+\end{document}
